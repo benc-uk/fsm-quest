@@ -1,0 +1,72 @@
+# Combined FSM and narrative definition for the adventure game
+title: The Forgotten Kingdom
+initial: forest
+
+states:
+  forest:
+    title: The Dark Forest
+    text: You stand beneath the twisted branches of an ancient forest. A winding path stretches out before you, and to the west a cave opens.
+
+    events:
+      enter_cave:
+        text: Enter the mysterious cave
+        target: cave
+
+      follow_road:
+        text: Follow the winding road
+        target: village
+
+  cave:
+    title: The Abandoned Cavern
+    text: The air is cold and damp. You seen a dark hole in the cavern floor.
+
+    events:
+      investigate_hole:
+        text: Peer into the dark hole
+        target: cave_death
+
+      return_to_forest:
+        text: Retreat to daylight
+        target: forest
+
+      follow_tunnel:
+        text: Follow the tunnel deeper
+        target: castle
+
+  village:
+    title: The Quiet Village
+    text: You arrive at a small village, its streets empty and silent.
+
+    events:
+      approach_castle: 
+        text: Approach the castle
+        target: castle
+      return_to_forest:
+        text: Return to the forest
+        target: forest
+
+  castle:
+    title: The Castle Gates
+    text: The castle stands before you tall and imposing. The gates are closed, and a sense of foreboding hangs in the air.
+
+    events:
+      open_gate:
+        text: Open the castle gate
+        target: victory
+
+      return_to_village:
+        text: Return to the village
+        target: village
+
+
+  cave_death:
+    title: The End
+    text: The hole contains unspeakable horror, you die of fright.
+
+    events: {}
+
+  victory:
+    title: Victory
+    text: You have successfully entered the castle and claimed your reward.
+
+    events: {}

@@ -1,0 +1,23 @@
+# Pure FSM definition for the adventure game
+initial: forest
+
+states:
+  forest:
+    enter_cave: cave
+    follow_road: village
+
+  cave:
+    follow_tunnel: castle
+    investigate_hole: death
+    return_to_forest: forest
+
+  village:
+    approach_castle: castle
+    return_to_forest: forest
+
+  castle:
+    open_gate: victory
+    return_to_forest: forest
+
+  victory: {}
+  death: {}
