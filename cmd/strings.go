@@ -39,3 +39,11 @@ func (s *stringStore) GetStateText(state fsm.State) string {
 func (s *stringStore) GetEventText(state fsm.State, event string) string {
 	return s.Get(state.Name + ".events." + event)
 }
+
+func (s *stringStore) GetEventResult(state fsm.State, event string) string {
+	return s.Get(state.Name + ".events." + event + ".result")
+}
+
+func (s *stringStore) GetEventDescription(state fsm.State, event string) string {
+	return s.Get(state.Name + ".events." + event + ".description")
+}

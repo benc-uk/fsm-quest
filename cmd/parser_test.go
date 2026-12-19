@@ -6,8 +6,16 @@ import (
 	"testing"
 )
 
-func TestParseYAML(t *testing.T) {
+func parseTestYAML(t *testing.T, input string) (*adventureDefinition, error) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "adventure.yaml")
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return parseYAML(path)
+}
+
+func TestParseYAML(t *testing.T) {
 	const input = `title: The Escape
 initial: hall
 states:
@@ -20,15 +28,16 @@ states:
       leave:
         text: Step outside
         target: outside
+        guard:
+          locked: false
+        set:
+          door: closed
   outside:
     title: Freedom
     text: You escaped.
     events: {}
 `
-	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
-		t.Fatal(err)
-	}
-	def, err := parseYAML(path)
+	def, err := parseTestYAML(t, input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +48,12 @@ states:
 	if hall.Title != "The Hall" || hall.Text != "The door is open.\nYou hear birdsong.\n" {
 		t.Fatalf("unexpected hall narrative: %+v", hall)
 	}
-	if leave := hall.Events["leave"]; leave.Text != "Step outside" || leave.Target != "outside" {
+	leave := hall.Events["leave"]
+	if leave.Text != "Step outside" || leave.Target != "outside" {
 		t.Fatalf("unexpected leave event: %+v", leave)
+	}
+	if leave.Guard["locked"] != "false" || leave.Set["door"] != "closed" {
+		t.Fatalf("unexpected string guard or assignment: %+v", leave)
 	}
 	if events := def.States["outside"].Events; events == nil || len(events) != 0 {
 		t.Fatalf("expected an empty events map for outside, got %+v", def.States["outside"])
@@ -53,14 +66,12 @@ func TestParseYAMLRejectsInvalidDocuments(t *testing.T) {
 		"null document":       "null",
 		"unknown field":       "initial: a\nstates: {a: {}}\nextra: 1",
 		"unknown event field": "states: {a: {events: {leave: {destination: b}}}}",
+		"list assignment":     "states: {a: {events: {wait: {target: a, set: {mode: [auto, manual]}}}}}",
+		"nested guard":        "states: {a: {events: {wait: {target: a, guard: {mode: {is: auto}}}}}}",
 		"multiple documents":  "initial: a\nstates: {a: {}}\n---\ninitial: b",
 	} {
 		t.Run(name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "adventure.yaml")
-			if err := os.WriteFile(path, []byte(input), 0600); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := parseYAML(path); err == nil {
+			if _, err := parseTestYAML(t, input); err == nil {
 				t.Fatal("expected a parse error")
 			}
 		})

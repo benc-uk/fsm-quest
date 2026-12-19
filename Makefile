@@ -10,4 +10,4 @@ test: ## 🧪 Run all Go tests
 	@go test -v ./...
 
 demo: ## 🎮 Play the interactive demo
-	@go run ./cmd
+	@go run ./cmd adventure-2.yaml

@@ -1,0 +1,98 @@
+# Combined FSM and narrative definition for the adventure game, with memory support
+title: The Forgotten Kingdom
+initial: forest
+
+memory:
+  has_key: false
+
+states:
+  forest:
+    title: The Dark Forest
+    text: You stand beneath the twisted branches of an ancient forest. A winding path stretches out before you, and to the west a cave opens
+
+    events:
+      enter_cave:
+        text: Enter the mysterious cave
+        result: You enter the cave and feel a chill run down your spine
+        target: cave
+
+      follow_road:
+        text: Follow the winding road
+        result: You follow the winding road and arrive at a quiet village
+        target: village
+
+  cave:
+    title: The Abandoned Cavern
+    text: The air is cold and damp. You seen a dark hole in the cavern floor
+
+    events:
+      investigate_hole:
+        text: Peer into the dark hole
+        result: You recklessly poke your head into the dark hole...
+        target: cave_death
+
+      return_to_forest:
+        text: Retreat to daylight
+        target: forest
+
+      follow_tunnel:
+        text: Follow the tunnel deeper
+        target: castle
+
+      pick_up_key:
+        description: A rusty key lies on the ground in the darkness
+        text: Pick up the mysterious key
+        result: You pick up the rusty key
+        target: cave
+        guard:
+          has_key: false
+        set:
+          has_key: true
+
+  village:
+    title: The Quiet Village
+    text: You arrive at a small village, its streets empty and silent
+
+    events:
+      approach_castle:
+        text: Approach the castle
+        target: castle
+      return_to_forest:
+        text: Return to the forest
+        target: forest
+
+  castle:
+    title: The Castle Gates
+    text: The castle stands before you tall and imposing. A sense of foreboding hangs in the air
+
+    events:
+      open_gate:
+        text: Open the castle gate
+        description: You see a large, imposing gate barring your way into the castle
+        result: You use the key to unlock the castle gate, and it swings open with a creak
+        target: victory
+        guard:
+          has_key: true
+
+      try_gate:
+        text: Open the castle gate
+        description: You see a large, imposing gate barring your way into the castle
+        result: You push against the heavy iron gate. It is locked
+        target: castle
+        guard:
+          has_key: false
+
+      return_to_village:
+        text: Return to the village
+        target: village
+
+
+  cave_death:
+    title: The End
+    text: The hole contains an unspeakable horror, and you are consumed by it. That's not nice.
+    events: {}
+
+  victory:
+    title: Victory
+    text: You have successfully entered the castle and claimed your reward
+    events: {}
