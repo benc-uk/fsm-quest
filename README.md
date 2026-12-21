@@ -90,10 +90,10 @@ the rules out of the interface.
 
 ### Is it still finite?
 
-Yes. In the current implementation, each memory key can only hold its
-initial value or a string assigned by a transition in the definition.
-A key may also start absent. The machine can't invent new values or store
-arbitrary player input.
+Yes. A string can only take its initial value or a value assigned by a
+transition in the definition. Transitions cannot create new keys. Each
+integer has a finite domain between its declared minimum and maximum.
+The machine can't store arbitrary player input.
 
 We could therefore expand each reachable configuration into a state of a
 plain FSM. In Phase 2, five locations or endings are reachable both with
@@ -156,33 +156,38 @@ route that used the shortcut took five more turns than ignoring it.
 The machine captured all of those interactions. Counting configurations
 told us very little about how often the player faced a meaningful trade-off.
 
-### Open questions for Phase 4
+### Phase 4: Bounded integer memory
 
-- Could bounded integers, comparisons and relative updates express scarce
-  resources without giving up a finite configuration space?
-- Could a random outcome be supplied as an explicit input, keeping the
-  machine deterministic for a given configuration and complete input?
+The [Phase 4 definition](data/adventure-4.yaml) groups initial values by
+type. The loader combines them into a single memory keyed by name:
 
-These are design questions. The current runtime uses string memory,
-membership guards and literal assignments.
+```yaml
+memory:
+  strings:
+    pickaxe: "none"
+  integers:
+    health: {initial: 10, min: 0, max: 10}
+```
+
+Names must be unique across both groups. Each integer requires all three
+fields, with `min <= initial <= max`. This first step loads and validates
+integers. Guards and assignments still operate on strings only.
+
+Two questions remain open: can comparisons and relative updates turn those
+quantities into scarce resources? Can an external random input introduce
+uncertainty while keeping the machine deterministic for a given configuration
+and complete input?
 
 ## Run the experiments
 
 From the repository root, use the [Go](https://go.dev/) toolchain specified
-in [go.mod](go.mod). The current runtime can load all three definitions:
+in [go.mod](go.mod). Run `make cli` for the current Phase 4 experiment.
+Earlier phase reports describe their respective versions of the runtime
+and YAML format.
 
-| Definition | Command |
-|---|---|
-| [Phase 1: Transitions only](data/adventure-1.yaml) | `make cli ADVENTURE=adventure-1.yaml` |
-| [Phase 2: Persistent memory](data/adventure-2.yaml) | `make cli ADVENTURE=adventure-2.yaml` |
-| [Phase 3: Interacting guards and assignments](data/adventure-3.yaml) | `make cli` |
-
-To reproduce the gate example, try it without the key, backtrack, pick up
-the key and try again in the same run:
-
-```sh
-printf '%s\n' 2 1 2 1 2 1 3 1 1 | make cli ADVENTURE=adventure-2.yaml
-```
+In Adventure 4, try `3 1 1 3` to visit the campsite, take the pickaxe,
+leave and return. The pickup and its description stay gone because the
+assignment changed `pickaxe` from `none` to `obtained`.
 
 The CLI takes a filename relative to [data/](data/) and numbers choices
 from 1. To experiment with your own definition, copy an example there and
@@ -194,8 +199,10 @@ run `go run ./cmd/cli my-adventure.yaml`.
 - `initial` and every event's `target` must name a defined state.
   A state with `events: {}` is terminal. A state with transitions but
   none enabled is a deadlock, not an ending.
-- `memory` supplies initial strings. `set` replaces only the listed keys.
-  A missing key differs from `""`, `"false"` and `"none"`.
+- Declare every `set` key under `memory.strings` before using it. An
+  undeclared key or an integer target prevents the adventure from loading,
+  even when the event's guard is initially false. An explicit `""` counts
+  as a declared string.
 - Each `guard` key takes a non-empty list of allowed strings, even for
   one value. Match any value within a list and all keys together.
   For example, `torch: ["none", "held_unlit"]` covers both ways to
@@ -206,11 +213,37 @@ run `go run ./cmd/cli my-adventure.yaml`.
 
 </details>
 
+### Explore the world map
+
+```sh
+make map                                    # Phase 4 -> map.html
+make map ADVENTURE=my-adventure.yaml
+go run ./cmd/map -o my-map.html data/adventure-4.yaml
+```
+
+Open the generated HTML file directly in a browser. No server is needed,
+but the browser loads [G6](https://g6.antv.antgroup.com/en/) from jsDelivr
+over the internet. The [map command](cmd/map/) accepts a path to any
+current-format adventure, with `-o` defaulting to `map.html`.
+
+**Spoilers:** the map shows every authored scene and choice, not just
+what a player can currently reach. Drag a scene to reposition it or drag
+the background to pan. Scroll to zoom and use **Fit** to see the whole
+world. Reload the page to restore the original layout. Select a scene to
+highlight its connections or an arrow to inspect its choices, conditions
+and effects.
+
+- Green marks the start and gold marks endings. A numbered badge counts
+  actions that stay in the same scene.
+- Each arrow groups choices from one scene to another in that direction.
+  A number on the arrow means multiple choices share the route. A dashed
+  arrow means every choice along it has a guard.
+
 ### Compare the clients
 
 Run `make web` for development with Air, or `go run ./cmd/web` without
 live reload. Open [localhost:8080](http://localhost:8080). The web server
-always loads Phase 3 and uses HTMX 4 from a CDN. All tabs share one
+always loads Phase 4 and uses HTMX 4 from a CDN. All tabs share one
 machine. **Play again** or a server restart resets it for everyone.
 
 ### Verify the implementation

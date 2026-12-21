@@ -15,12 +15,12 @@ var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "*.html"))
 
 func main() {
-	def, err := adventure.ParseYAML("data/adventure-3.yaml")
+	def, err := adventure.ParseYAML("data/adventure-4.yaml")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	machine, store, err := adventure.LoadAdventure(def)
+	machine, store, err := adventure.Compile(def)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func main() {
 	http.HandleFunc("POST /restart", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 
-		machine, store, err = adventure.LoadAdventure(def)
+		machine, store, err = adventure.Compile(def)
 		if err != nil {
 			log.Fatal(err)
 		}

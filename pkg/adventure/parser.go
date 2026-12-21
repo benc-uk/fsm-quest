@@ -12,7 +12,27 @@ type AdventureDefinition struct {
 	Initial string                     `yaml:"initial"`
 	Title   string                     `yaml:"title"`
 	States  map[string]stateDefinition `yaml:"states"`
-	Memory  map[string]string          `yaml:"memory"`
+	Memory  memoryDefinition           `yaml:"memory"`
+}
+
+type memoryDefinition struct {
+	Strings  map[string]string `yaml:"strings"`
+	Integers map[string]struct {
+		Initial *yamlInt `yaml:"initial"`
+		Min     *yamlInt `yaml:"min"`
+		Max     *yamlInt `yaml:"max"`
+	} `yaml:"integers"`
+	Labels map[string]string `yaml:"labels"`
+}
+
+type yamlInt int
+
+func (i *yamlInt) UnmarshalYAML(node *yaml.Node) error {
+	// The YAML decoder otherwise truncates floating-point values when decoding into int.
+	if node.ShortTag() != "!!int" {
+		return fmt.Errorf("line %d: expected an integer, got %q", node.Line, node.Value)
+	}
+	return node.Decode((*int)(i))
 }
 
 type stateDefinition struct {
@@ -22,12 +42,12 @@ type stateDefinition struct {
 }
 
 type eventDefinition struct {
-	Text        string              `yaml:"text"`
-	Result      string              `yaml:"result"`
-	Description string              `yaml:"description"`
-	Target      string              `yaml:"target"`
-	Set         map[string]string   `yaml:"set"`
-	Guard       map[string][]string `yaml:"guard"`
+	Text        string            `yaml:"text"`
+	Result      string            `yaml:"result"`
+	Description string            `yaml:"description"`
+	Target      string            `yaml:"target"`
+	Set         map[string]string `yaml:"set"`
+	Guard       map[string]string `yaml:"guard"`
 }
 
 func ParseYAML(filename string) (*AdventureDefinition, error) {
@@ -45,6 +65,11 @@ func ParseYAML(filename string) (*AdventureDefinition, error) {
 	}
 	if def == nil {
 		return nil, fmt.Errorf("%s: expected an adventure definition", filename)
+	}
+	for key, value := range def.Memory.Integers {
+		if value.Initial == nil || value.Min == nil || value.Max == nil {
+			return nil, fmt.Errorf("%s: memory.integers.%s requires initial, min and max", filename, key)
+		}
 	}
 	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
 		if err != nil {

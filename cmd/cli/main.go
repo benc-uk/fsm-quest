@@ -30,7 +30,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	machine, strStore, err := adventure.LoadAdventure(adventureDef)
+	machine, strStore, err := adventure.Compile(adventureDef)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error loading adventure:", err)
 		os.Exit(1)
@@ -66,6 +66,8 @@ func play(machine *fsm.FSM, store *adventure.StringStore, in io.Reader, out io.W
 		if err != nil {
 			return fmt.Errorf("executing template: %w", err)
 		}
+		// TEMP: look at memory labels
+		fmt.Fprintln(out, "Memory Labels:", screen.MemLabels)
 
 		// If the current state is terminal, end the game
 		if screen.Terminal {

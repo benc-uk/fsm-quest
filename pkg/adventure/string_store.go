@@ -3,18 +3,15 @@ package adventure
 import "fsm-quest/pkg/fsm"
 
 type StringStore struct {
-	entries map[string]string
+	entries      map[string]string
+	memoryLabels map[string]string
 }
 
 func NewStringStore() *StringStore {
 	return &StringStore{
-		entries: make(map[string]string),
+		entries:      make(map[string]string),
+		memoryLabels: make(map[string]string),
 	}
-}
-
-func (s *StringStore) GetOk(key string) (string, bool) {
-	val, ok := s.entries[key]
-	return val, ok
 }
 
 func (s *StringStore) Get(key string) string {
@@ -22,7 +19,7 @@ func (s *StringStore) Get(key string) string {
 	return val
 }
 
-func (s *StringStore) Set(key, value string) {
+func (s *StringStore) set(key, value string) {
 	s.entries[key] = value
 }
 

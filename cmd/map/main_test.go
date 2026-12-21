@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -21,15 +20,17 @@ func writeStory(t *testing.T, yaml string) string {
 func TestWorldGroupsByDirectionAndKeepsLocalActions(t *testing.T) {
 	input := writeStory(t, `
 initial: hall
+memory:
+  strings: {weather: wet, key: missing}
 states:
   hall:
     events:
       walk: {text: Leave, target: yard}
-      run: {text: Leave, target: yard, guard: {weather: [dry, cloudy]}}
-      wait: {text: Wait, target: hall, set: {weather: dry}}
+      run: {text: Leave, target: yard, guard: {weather: "== dry"}}
+      wait: {text: Wait, target: hall, set: {weather: "= dry"}}
   yard:
     events:
-      walk: {text: Go back, target: hall, guard: {key: [held]}}
+      walk: {text: Go back, target: hall, guard: {key: "== held"}}
   island: {events: {}}
 `)
 	w, err := loadWorld(input)
@@ -40,7 +41,7 @@ states:
 		t.Fatalf("got %d scenes and %d routes", len(w.Scenes), len(w.Routes))
 	}
 	hall, island, yard := w.Scenes[0], w.Scenes[1], w.Scenes[2]
-	if !hall.Start || hall.Terminal || len(hall.Actions) != 1 || hall.Actions[0].ID != "wait" || hall.Actions[0].Set["weather"] != "dry" {
+	if !hall.Start || hall.Terminal || len(hall.Actions) != 1 || hall.Actions[0].ID != "wait" || hall.Actions[0].Set["weather"] != "= dry" {
 		t.Errorf("unexpected starting scene: %+v", hall)
 	}
 	if island.ID != "island" || !island.Terminal || yard.Terminal {
@@ -50,8 +51,8 @@ states:
 	if out.Source != "hall" || out.Target != "yard" || out.Conditional || len(out.Choices) != 2 {
 		t.Fatalf("unexpected outbound route: %+v", out)
 	}
-	if out.Choices[0].ID != "run" || out.Choices[1].ID != "walk" || !slices.Equal(out.Choices[0].Guard["weather"], []string{"dry", "cloudy"}) {
-		t.Errorf("lost same-label choices or guard alternatives: %+v", out.Choices)
+	if out.Choices[0].ID != "run" || out.Choices[1].ID != "walk" || out.Choices[0].Guard["weather"] != "== dry" {
+		t.Errorf("lost same-label choices or guard expression: %+v", out.Choices)
 	}
 	if back.Source != "yard" || back.Target != "hall" || !back.Conditional || len(back.Choices) != 1 || back.Choices[0].Text != "Go back" {
 		t.Errorf("unexpected guarded return route: %+v", back)
@@ -98,10 +99,12 @@ func TestMapPreservesFilesOnInvalidInput(t *testing.T) {
 	existing := writeStory(t, story)
 	invalid := writeStory(t, `
 initial: hall
+memory:
+  strings: {key: missing}
 states:
   hall:
     events:
-      enter: {target: missing, guard: {key: [held]}}
+      enter: {target: missing, guard: {key: "== held"}}
 `)
 	for _, input := range []string{invalid, existing} {
 		if err := writeMap(input, existing); err == nil {

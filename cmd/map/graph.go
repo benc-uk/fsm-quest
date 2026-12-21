@@ -34,7 +34,7 @@ type choice struct {
 	Text        string
 	Description string
 	Result      string
-	Guard       map[string][]string
+	Guard       map[string]string
 	Set         map[string]string
 }
 
@@ -43,8 +43,8 @@ func loadWorld(filename string) (world, error) {
 	if err != nil {
 		return world{}, err
 	}
-	// Validate with the game loader, but map all authored events, not just enabled ones.
-	if _, _, err := adventure.LoadAdventure(def); err != nil {
+	// Validate with the compiler, but map all authored events, not just enabled ones.
+	if _, _, err := adventure.Compile(def); err != nil {
 		return world{}, err
 	}
 

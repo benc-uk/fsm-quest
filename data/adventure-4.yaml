@@ -1,0 +1,226 @@
+# Free-roaming map: every choice leads to another location.
+title: The Forgotten Kingdom III
+initial: start
+
+memory:
+  strings:
+    pickaxe: ""
+  integers:
+    health: { initial: 10, min: 0, max: 10 }
+    gold: { initial: 0, min: 0, max: 100 }
+  labels:
+    health: Health
+    gold: "Gold Coins"
+    pickaxe: "Pickaxe"
+
+states:
+  start:
+    title: The Ashen Verge
+    text: |-
+      Days of walking have brought you to a strip of ash-grey earth in the foothills of Mount Kythe. Craggy cliffs rise on one side. On the other, a dark wall of trees marks what you take to be the edge of the ancient forest of Eldoria.
+      A wisp of smoke drifts from a deserted campsite nearby.
+    events:
+      enter_forest:
+        text: Enter the foreboding forest
+        target: forest_entrance
+      head_to_cliffs:
+        text: Head towards the craggy cliffs
+        target: cliff_base
+      investigate_campsite:
+        text: Investigate the campsite
+        target: campsite
+
+  forest_entrance:
+    title: Edge of the Forest
+    text: High above you, a few leaves stir. Down among the roots, the air is still. A line of deer tracks vanishes into a gap in the thorns.
+    events:
+      return_to_start:
+        text: Leave the forest for the Ashen Verge
+        target: start
+      go_deeper:
+        text: Go deeper into the forest
+        target: deep_forest
+      take_deer_track:
+        text: Follow the deer tracks into the thorns
+        target: thorn_tunnels
+
+  thorn_tunnels:
+    title: Thorn Tunnels
+    text: White thorns knit together overhead. At each fork the tunnels look alike. From a crouch you can just make out hoofprints in one and the trunk of an enormous tree at the end of another.
+    events:
+      follow_tracks:
+        text: Follow the deer tracks toward the light
+        target: forest_entrance
+      head_for_tree:
+        text: Duck under the thorns toward the great tree
+        target: deep_forest
+      take_gully:
+        text: Follow a twisting gully down into the mist
+        target: mist_hollow
+
+  mist_hollow:
+    title: Mist Hollow
+    text: Mist lies knee-deep in a hollow below the thorns. A flight of mossy steps climbs out on the far side.
+    events:
+      climb_gully:
+        text: Wind up the gully toward the white thorns
+        target: thorn_tunnels
+      climb_steps:
+        text: Climb the mossy steps
+        target: root_shrine
+
+  cliff_base:
+    title: Base of the Cliffs
+    text: A jumble of fallen boulders almost hides the narrow mouth of a cave. Just above it, a steep path zigzags up the cliff face.
+    events:
+      enter_cave:
+        text: Enter the cave
+        target: cave_entrance
+      climb_cliffs:
+        text: Climb the steep path up the cliffs
+        result: You climb the steep path, feeling the strain in your muscles, and your health diminishes slightly
+        target: cliff_top
+        set:
+          health: "-= 1"
+
+      return_to_start:
+        text: Return to the Ashen Verge
+        target: start
+
+  campsite:
+    title: Abandoned Campsite
+    text: A ring of soot-darkened stones marks an old firepit. A wisp of smoke curls up from the ashes.
+    events:
+      return_to_start:
+        text: Return to the Ashen Verge
+        target: start
+      pickup_pickaxe:
+        text: Pick up the abandoned pickaxe
+        target: campsite
+        description: You see an abandoned pickaxe lying among the ashes
+        result: You pick up the abandoned pickaxe, it feels sturdy in your hands
+        set:
+          pickaxe: = held
+        guard:
+          pickaxe: "!= held"
+
+  cave_entrance:
+    title: Cave Entrance
+    text: Cold air brushes your face, carrying the musty smell of wet stone. A crack overhead lets daylight into the passage beyond the first bend. To one side, a split pillar hides a narrow opening.
+    events:
+      head_back:
+        text: Head back to the base of the cliffs
+        target: cliff_base
+      head_deeper:
+        text: Head deeper into the cave
+        target: deep_cave
+      squeeze_past_pillar:
+        text: Squeeze past the split pillar
+        target: echo_gallery
+
+  deep_cave:
+    title: Deep Cave
+    text: A vein of crimson stone curves away into the dark. Below it, a pool spills over a shelf of rock. A narrow ledge zigzags down beside the falls.
+    events:
+      return_to_cave_entrance:
+        text: Head back to the cave entrance
+        target: cave_entrance
+      trace_crimson_vein:
+        text: Trace the crimson vein around the bend
+        target: echo_gallery
+      walk_ledge:
+        text: Follow the ledge down beside the falls
+        target: sunken_grotto
+
+  echo_gallery:
+    title: Echo Gallery
+    text: Rows of stone pillars throw your footsteps back at you from every direction. Daylight shows through a split in one pillar. A crimson vein streaks another. Somewhere below, water roars.
+    events:
+      follow_echoes:
+        text: Descend between the pillars toward the roar
+        target: sunken_grotto
+      seek_daylight:
+        text: Squeeze through the split toward daylight
+        target: cave_entrance
+      trace_crimson_vein:
+        text: Follow the crimson vein into the dark
+        target: deep_cave
+
+  sunken_grotto:
+    title: Sunken Grotto
+    text: A waterfall plunges into a black pool. A narrow ledge climbs beside the falls. Across the water, a steep passage winds between leaning stone pillars.
+    events:
+      climb_ledge:
+        text: Climb the narrow ledge beside the falls
+        target: deep_cave
+      skirt_pool:
+        text: Skirt the pool and climb between the pillars
+        target: echo_gallery
+
+  cliff_top:
+    title: Top of the Cliffs
+    text: Far below, the campsite is a speck on the bare ground. The treetops of Eldoria stretch to the horizon. Beside you, a small standing stone marks the spot, weathered by time and the elements. The area here is windswept and exposed with little shelter from the elements.
+    events:
+      return_to_cliff_base:
+        text: Climb back down to the base of the cliffs
+        target: cliff_base
+        result: You slip as you climb down, badly bruising yourself
+
+      explore_cliff_top:
+        text: Walk over to the cliff-top ruins
+        target: cliff_top_ruins
+
+  cliff_top_ruins:
+    title: Cliff Top Ruins
+    text: Wind whistles through the crumbling walls. Beyond the fallen slabs, the cliff drops sheer to the bare ground below.
+    events:
+      return_to_cliff_top:
+        text: Return to the main area of the cliff top
+        target: cliff_top
+
+  deep_forest:
+    title: Deep Forest
+    text: The forest grows denser here, with towering trees and thick underbrush. An ancient tree rises above the canopy. A narrow path winds toward a moss-covered shrine. White thorns form a low arch at the foot of the tree.
+    events:
+      return_to_forest_edge:
+        text: Return to the forest edge
+        target: forest_entrance
+      climb_tree:
+        text: Climb the ancient tree
+        target: tree_top
+      find_root_shrine:
+        text: Follow the path to the moss-covered shrine
+        target: root_shrine
+      try_thorn_arch:
+        text: Duck into an arch of white thorns
+        target: thorn_tunnels
+
+  tree_top:
+    title: Top of the Tree
+    text: From the top of the ancient tree, you can see the vast expanse of the forest and the distant mountains. An abandoned lookout platform is tucked among the branches.
+    events:
+      descend_tree:
+        text: Climb back down to the forest floor
+        target: deep_forest
+
+  root_shrine:
+    title: The Root Shrine
+    text: Beneath a canopy of tangled roots stands a weathered statue. Behind it, a narrow path slopes down toward the sound of running water.
+    events:
+      return_to_deep_forest:
+        text: Return to the deep forest
+        target: deep_forest
+      follow_path_to_spring:
+        text: Follow the path down to the spring
+        target: heart_spring
+      take_mossy_steps:
+        text: Descend the mossy steps into the mist
+        target: mist_hollow
+
+  heart_spring:
+    title: The Heart-Spring
+    text: An underground stream rises into a clear pool beneath the ancient tree. Water spills over a low stone lip and disappears between the roots.
+    events:
+      return_to_root_shrine:
+        text: Return to the root shrine
+        target: root_shrine

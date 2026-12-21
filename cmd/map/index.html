@@ -158,8 +158,8 @@
         const guards = Object.entries(choice.Guard || {});
         if (guards.length) {
           add(card, 'small', guards.length > 1 ? 'Requires all' : 'Requires');
-          for (const [key, values] of guards) {
-            add(card, 'code', key + ': ' + values.map(v => JSON.stringify(v)).join(' or '));
+          for (const [key, expression] of guards) {
+            add(card, 'code', key + ' ' + expression);
           }
         }
         for (const [key, value] of Object.entries(choice.Set || {})) {

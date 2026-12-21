@@ -15,12 +15,13 @@ not a backlog of features to implement.
 
 Run commands from the repository root using the Go toolchain specified in
 [go.mod](go.mod). The CLI takes a filename relative to [data/](data/);
-`ADVENTURE` overrides the Makefile's CLI default only.
+`ADVENTURE` overrides the Makefile's CLI and map defaults, not the web server.
 
 ```sh
 make help                            # List available targets
 make cli                             # go run ./cmd/cli adventure-3.yaml
 make cli ADVENTURE=adventure-2.yaml   # Earlier adventure
+make map                             # Generate map.html from data/$(ADVENTURE)
 make web                             # Air on http://localhost:8080
 go run ./cmd/web                     # Same web app without Air
 make test                            # go test -v ./...

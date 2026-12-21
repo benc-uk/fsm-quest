@@ -51,9 +51,11 @@ func writeMap(input, output string) error {
 	if err != nil {
 		return fmt.Errorf("parsing map template: %w", err)
 	}
+
 	var html bytes.Buffer
 	if err := tmpl.Execute(&html, w); err != nil {
 		return fmt.Errorf("rendering map: %w", err)
 	}
+
 	return os.WriteFile(output, html.Bytes(), 0644)
 }
