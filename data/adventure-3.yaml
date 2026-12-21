@@ -1,0 +1,322 @@
+# Combined FSM and narrative definition for the adventure game, with memory support
+title: The Forgotten Kingdom III
+initial: start
+
+memory:
+  health: "healthy" # near_death, critical, injured, lightly_injured, healthy
+  torch: "none" # held_unlit, held_lit, none
+  silver_coins: "none" # none, held, consumed
+  pickaxe: "none" # held, none
+  red_gem: "none" # held, none
+  blue_gem: "none" # held, none
+  cord: "none" # none, held, consumed
+  silver_chime: "none" # none, held, hung
+  hidden_stair: "closed" # closed, open
+
+states:
+  start:
+    title: A Barren Place
+    text: |-
+      Days of walking have brought you to a strip of bare ground in the foothills of Mount Kythe. Craggy cliffs rise on one side. On the other, a dark wall of trees marks what you take to be the edge of the ancient forest of Eldoria.
+      A wisp of smoke drifts from a deserted campsite nearby.
+
+      Your quest entrusted upon you is one of great importance: restore balance to this troubled land, before the evil that plagues it spreads further.
+    events:
+      enter_forest:
+        text: Enter the foreboding forest
+        target: forest_entrance
+      head_to_cliffs:
+        text: Head towards the craggy cliffs
+        target: cliff_base
+      investigate_campsite:
+        text: Investigate the campsite
+        target: campsite
+
+  forest_entrance:
+    title: Edge of the Forest
+    text: High above you, a few leaves stir. Down among the roots, the air is still. You listen for birdsong, but none comes.
+    events:
+      pick_up_branch:
+        text: Pick up a fallen branch
+        description: A fallen pine branch lies at your feet, its broken end sticky with enough resin to make a torch.
+        result: You pick up the branch. It could serve as a torch if needed.
+        guard:
+          torch: ["none"]
+        set:
+          torch: "held_unlit"
+        target: forest_entrance
+      return_to_start:
+        text: Leave the forest
+        target: start
+      go_deeper:
+        text: Go deeper into the forest
+        target: deep_forest
+      follow_campsite_trail:
+        text: Follow the trail to the campsite
+        target: campsite
+
+  cliff_base:
+    title: Base of the Cliffs
+    text: A jumble of fallen boulders almost hides the narrow mouth of a cave. Just above it, a steep path zigzags up the cliff face.
+    events:
+      enter_cave:
+        text: Enter the cave
+        target: cave_entrance
+      climb_cliffs:
+        text: Climb the steep path up the cliffs
+        target: cliff_top
+      return_to_start:
+        text: Return to the barren place
+        target: start
+
+  campsite:
+    title: Abandoned Campsite
+    text: Someone left in a hurry. A blanket & backpack lies tangled in the brambles and a tin cup has rolled into the firepit. Beneath a thin crust of ash, the embers still glow. A faint trail leads into the forest.
+    events:
+      light_torch:
+        text: Attempt to light a torch with the embers
+        result: You manage to ignite the branch with the embers. You now have a lit torch in hand.
+        guard:
+          torch: ["held_unlit"]
+        set:
+          torch: "held_lit"
+        target: campsite
+      examine_backpack:
+        text: Examine the abandoned backpack
+        target: campsite
+        result: You find a slightly rusted pickaxe inside the backpack, but little else of interest.
+        set:
+          pickaxe: "held"
+        guard:
+          pickaxe: ["none"]
+      return_to_start:
+        text: Return to the barren place
+        target: start
+      follow_forest_trail:
+        text: Follow the faint trail into the forest
+        target: forest_entrance
+
+  cave_entrance:
+    title: Cave Entrance
+    text: Cold air brushes your face, carrying the musty smell of wet stone. Daylight reaches only as far as the first bend in the passage. Beyond it, you'll need a light to find your footing.
+    events:
+      head_back:
+        text: Head back to the base of the cliffs
+        target: cliff_base
+      head_deeper_no_torch:
+        text: Head deeper into the cave
+        target: cave_entrance
+        result: You cannot proceed into the cave without a source of light.
+        guard:
+          torch: ["none", "held_unlit"]
+      head_deeper:
+        text: Head deeper into the cave
+        result: You venture deeper into the cave, the light from your torch illuminating the damp walls and the path ahead.
+        target: deep_cave
+        guard:
+          torch: ["held_lit"]
+
+  deep_cave:
+    title: Deep Cave
+    text: Torchlight picks out a vein of crimson crystal in the cave wall. Old pick marks follow it deep into the rock. Somewhere in the darkness, water drips into a pool.
+    events:
+      return_to_cave_entrance:
+        text: Head back to the cave entrance
+        target: cave_entrance
+      mine_red_gem:
+        text: Attempt to mine the red gem embedded in the cave wall
+        description: A red gem juts from the vein. A crack beneath it is just wide enough for the tip of your pickaxe.
+        target: deep_cave
+        result: You carefully extract the red gem from the cave wall.
+        guard:
+          pickaxe: ["held"]
+          red_gem: ["none"]
+        set:
+          red_gem: "held"
+
+  cliff_top:
+    title: Top of the Cliffs
+    text: Far below, the campsite is a speck on the bare ground. The treetops of Eldoria stretch to the horizon. Beside you, a small standing stone marks the spot, weathered by time and the elements. The area here is windswept and exposed with little shelter from the elements.
+    events:
+      return_to_cliff_base:
+        text: Climb back down to the base of the cliffs
+        target: cliff_base
+      examine_stone:
+        text: Examine the standing stone
+        target: cliff_top
+        result: You examine the standing stone closely. You find three silver coins placed at its base.
+        set:
+          silver_coins: "held"
+        guard:
+          silver_coins: ["none"]
+      explore_cliff_top:
+        text: Explore the top of the cliffs
+        target: cliff_top_ruins
+
+  cliff_top_ruins:
+    title: Cliff Top Ruins
+    text: |-
+      Wind whistles through the crumbling walls. Among the fallen slabs, flecks of blue crystal catch the light. The stone bears the marks of a miner's pick.
+      An iron hook projects from a stone post. Beneath it, three circles the size of silver coins are carved into the stone.
+    events:
+      return_to_cliff_top:
+        text: Return to the main area of the cliff top
+        target: cliff_top
+      explore_ruins:
+        text: Explore the ruins at the top of the cliffs
+        target: cliff_top_ruins
+        result: You carefully navigate through the crumbling ruins, discovering remnants of the ancient structure and overgrown vegetation.
+      mine_blue_gem:
+        text: Free the blue gem from the fallen stone
+        description: A blue gem glints beneath one of the slabs. You could use your pickaxe to lever it up.
+        target: cliff_top_ruins
+        result: You lever the slab aside and take the blue gem.
+        guard:
+          pickaxe: ["held"]
+          blue_gem: ["none"]
+        set:
+          blue_gem: "held"
+      make_silver_chime:
+        text: Tie the silver coins to the cord
+        description: The three coins could make a small chime if tied together.
+        target: cliff_top_ruins
+        result: You tie the silver coins to the cord, making a delicate silver chime.
+        guard:
+          silver_coins: ["held"]
+          cord: ["held"]
+          silver_chime: ["none"]
+        set:
+          silver_coins: "consumed"
+          cord: "consumed"
+          silver_chime: "held"
+      hang_silver_chime:
+        text: Hang the silver chime from the old hook
+        description: When you hold the chime up to the hook, each coin lines up with a carved circle.
+        target: cliff_top_ruins
+        result: The chime rings clearly. Brambles below the ruins draw back, revealing an old stone stair into the forest.
+        guard:
+          silver_chime: ["held"]
+          hidden_stair: ["closed"]
+        set:
+          silver_chime: "hung"
+          hidden_stair: "open"
+      take_hidden_stair:
+        text: Take the hidden stair into the forest
+        description: The silver chime sways on the hook. Below it, a stone stair winds down through the brambles.
+        target: deep_forest
+        guard:
+          hidden_stair: ["open"]
+
+  deep_forest:
+    title: Deep Forest
+    text: The forest grows denser here, with towering trees and thick underbrush. The light is dim, and the air is filled with the sounds of unseen creatures. You see a vast ancient tree ahead, its branches stretching high above the forest floor. A narrow path winds toward a moss-covered shrine.
+    events:
+      return_to_forest_edge:
+        text: Return to the forest edge
+        target: forest_entrance
+      climb_tree:
+        text: Climb the ancient tree
+        target: halfway_up_tree
+        result: You climb the ancient tree and get a better view of the surrounding forest.
+      find_root_shrine:
+        text: Follow the path to the moss-covered shrine
+        target: root_shrine
+      take_hidden_stair:
+        text: Take the hidden stair to the cliff ruins
+        description: Through a gap in the brambles, stone steps lead up to the ruins. A faint chime carries down from the cliffs.
+        target: cliff_top_ruins
+        guard:
+          hidden_stair: ["open"]
+
+  halfway_up_tree:
+    title: Halfway Up the Tree
+    text: You are halfway up the ancient tree, with a better view of the surrounding forest. The canopy stretches out in all directions, and you can spot a faint trail leading deeper into the woods.
+    events:
+      climb_higher:
+        text: Climb higher up the tree
+        target: tree_top
+        result: You reach the top of the ancient tree, gaining a panoramic view of the forest and distant landmarks.
+      descend_tree:
+        text: Climb back down to the forest floor
+        target: deep_forest
+
+  tree_top:
+    title: Top of the Tree
+    text: From the top of the ancient tree, you can see the vast expanse of the forest and the distant mountains. An abandoned lookout platform is tucked among the branches.
+    events:
+      descend_tree:
+        text: Climb back down to the forest floor
+        target: deep_forest
+        result: You slip slightly as you descend, but manage to regain your footing and reach the forest floor safely.
+      take_cord:
+        text: Take the length of cord
+        description: A length of fine cord is caught on the lookout's rail.
+        target: tree_top
+        result: You free the cord from the splintered rail.
+        guard:
+          cord: ["none"]
+        set:
+          cord: "held"
+      make_silver_chime:
+        text: Tie the silver coins to the cord
+        description: The three coins could make a small chime if tied together.
+        target: tree_top
+        result: You tie the silver coins to the cord, making a delicate silver chime.
+        guard:
+          silver_coins: ["held"]
+          cord: ["held"]
+          silver_chime: ["none"]
+        set:
+          silver_coins: "consumed"
+          cord: "consumed"
+          silver_chime: "held"
+
+  root_shrine:
+    title: The Root Shrine
+    text: Beneath a canopy of tangled roots stands a weathered statue. Two sockets are carved into its chest, one shaped like a flame and the other like a ripple.
+    events:
+      return_to_deep_forest:
+        text: Return to the deep forest
+        target: deep_forest
+      place_red_gem:
+        text: Place the red gem in the flame-shaped socket
+        description: The red gem tapers to a point that matches the tip of the flame.
+        target: root_shrine
+        result: The red gem settles into the statue. A warm glow spreads through the roots, and the statue's stone heart begins to pulse.
+        guard:
+          red_gem: ["held"]
+        set:
+          red_gem: "placed"
+      place_blue_gem:
+        text: Place the blue gem in the ripple-shaped socket
+        description: The curve of the blue gem fits the sweep of the ripple.
+        target: root_shrine
+        result: The blue gem settles into the statue. Clear water trickles from its hands and runs between the roots.
+        guard:
+          blue_gem: ["held"]
+        set:
+          blue_gem: "placed"
+      follow_revealed_roots:
+        text: Follow the path revealed by the awakened statue
+        description: Both gems glow in the statue's chest. Behind it, the roots have parted to reveal a path.
+        target: heart_spring
+        guard:
+          red_gem: ["placed"]
+          blue_gem: ["placed"]
+
+  heart_spring:
+    title: The Heart-Spring
+    text: Behind the statue, an underground stream rises into a still pool beneath the ancient tree. Its water glows faintly, but a fallen stone channel blocks its flow into the forest.
+    events:
+      return_to_root_shrine:
+        text: Return to the root shrine
+        target: root_shrine
+      restore_the_flow:
+        text: Turn the stone channel toward the forest
+        result: You shift the stone channel. Water pours through the roots and into the forest floor. The ancient tree shudders, leaves unfurl overhead, and birdsong returns to Eldoria.
+        target: victory
+
+  victory:
+    title: Balance Restored
+    text: Eldoria's spring flows freely once more. Warmth and water spread through the roots, the forest stirs back to life, and the first birds sing again beneath the ancient tree.
+    events: {}

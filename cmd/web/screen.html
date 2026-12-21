@@ -1,0 +1,38 @@
+<h1>{{.Title}}</h1>
+
+{{if .Notice}}
+  <p>{{.Notice}}</p>
+{{end}}
+
+{{if .Result}}
+  <div class="result">
+    {{.Result}}
+  </div>
+{{end}}
+
+
+<div class="location">
+  <p>{{.Text}}</p>
+  {{range .Descriptions}}
+    <p>{{.}}</p>
+  {{end}}
+</div>
+
+
+{{if .Terminal}}
+  <h2 class="ending">
+    <img src="/static/ending.svg" width="320" height="58" alt="" />
+    The End!
+  </h2>
+{{else}}
+
+<form hx-post="/choose" hx-target="#game">
+  {{range .Choices}}
+    <button name="choice" value="{{.Event}}">
+      {{.Text}}
+    </button>
+  {{end}}
+</form>
+
+{{end}}
+

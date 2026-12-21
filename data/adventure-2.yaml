@@ -45,7 +45,7 @@ states:
         result: You pick up the rusty key
         target: cave
         guard:
-          has_key: false
+          has_key: ["false"]
         set:
           has_key: true
 
@@ -72,7 +72,7 @@ states:
         result: You use the key to unlock the castle gate, and it swings open with a creak
         target: victory
         guard:
-          has_key: true
+          has_key: ["true"]
 
       try_gate:
         text: Open the castle gate
@@ -80,7 +80,7 @@ states:
         result: You push against the heavy iron gate. It is locked
         target: castle
         guard:
-          has_key: false
+          has_key: ["false"]
 
       return_to_village:
         text: Return to the village

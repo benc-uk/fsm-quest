@@ -1,0 +1,21 @@
+{{if .Notice -}}
+{{.Notice | blue}}
+
+{{end -}}
+{{.Title | green | bold}}
+
+{{if .Result -}}
+{{.Result | magenta}}
+
+{{end -}}
+{{.Text}}
+{{range .Descriptions -}}
+{{.}}
+{{end}}
+{{if .Terminal -}}
+✨ The End ✨
+{{else -}}
+{{range .Choices -}}
+{{printf "  %d: %s" .Number .Text | cyan}}
+{{end}}
+{{"What will you do? " | yellow}}{{end -}}

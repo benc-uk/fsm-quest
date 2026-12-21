@@ -55,18 +55,20 @@ func TestFSMGuardsRequireExactStringMatches(t *testing.T) {
 	}{
 		{"missing is not empty", map[string]string{"mode": "auto"}, false},
 		{"different case", map[string]string{"mode": "Auto", "fault": ""}, false},
-		{"one condition fails", map[string]string{"mode": "auto", "fault": "jammed"}, false},
-		{"all match including explicit empty", map[string]string{"mode": "auto", "fault": ""}, true},
+		{"unlisted mode", map[string]string{"mode": "standby", "fault": ""}, false},
+		{"second mode matches but fault fails", map[string]string{"mode": "manual", "fault": "jammed"}, false},
+		{"first mode and explicit empty fault", map[string]string{"mode": "auto", "fault": ""}, true},
+		{"second mode and explicit empty fault", map[string]string{"mode": "manual", "fault": ""}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			machine, err := NewFSM(Definition{
 				Initial: "idle",
 				States: map[string]StateDefinition{
 					"idle": {Transitions: map[string]Transition{
-						"configure": {Target: "idle", Set: tc.set},
+						"configure": {Target: "idle", Guard: map[string][]string{}, Set: tc.set},
 						"start": {
 							Target: "running",
-							Guard:  map[string]string{"mode": "auto", "fault": ""},
+							Guard:  map[string][]string{"mode": {"auto", "manual"}, "fault": {""}},
 							Set:    map[string]string{"status": "started"},
 						},
 					}},
@@ -96,9 +98,28 @@ func TestFSMGuardsRequireExactStringMatches(t *testing.T) {
 	}
 }
 
+func TestNewFSMRejectsEmptyGuardValues(t *testing.T) {
+	for name, values := range map[string][]string{"empty": {}, "nil": nil} {
+		t.Run(name, func(t *testing.T) {
+			machine, err := NewFSM(Definition{
+				Initial: "idle",
+				States: map[string]StateDefinition{
+					"idle": {Transitions: map[string]Transition{
+						"wait": {Target: "idle", Guard: map[string][]string{"mode": values}},
+					}},
+				},
+			})
+			if err == nil || machine != nil {
+				t.Fatal("expected a nil machine and an error for a guard key with no allowed values")
+			}
+		})
+	}
+}
+
 func TestFSMIsolatesGuardsAssignmentsAndMemory(t *testing.T) {
 	set := map[string]string{"mode": "auto"}
-	guard := map[string]string{"mode": "auto"}
+	modes := []string{"manual", "auto"}
+	guard := map[string][]string{"mode": modes}
 	def := Definition{
 		Initial: "idle",
 		States: map[string]StateDefinition{
@@ -119,12 +140,16 @@ func TestFSMIsolatesGuardsAssignmentsAndMemory(t *testing.T) {
 	}
 
 	set["mode"] = "manual"
-	guard["mode"] = "standby"
+	guard["mode"] = []string{"standby"}
 	if !first.Execute("configure") || first.memory["mode"] != "auto" {
 		t.Fatal("mutating the caller's assignments changed the constructed machine")
 	}
+	if !slices.Contains(first.Events(), "start") {
+		t.Fatal("replacing a guard in the caller's map changed the constructed machine")
+	}
+	modes[1] = "standby"
 	if !first.Execute("start") {
-		t.Fatal("mutating the caller's guard changed the constructed machine")
+		t.Fatal("mutating the caller's guard slice changed the constructed machine")
 	}
 	if len(second.memory) != 0 {
 		t.Fatalf("executing the first machine changed the second machine's memory: %v", second.memory)

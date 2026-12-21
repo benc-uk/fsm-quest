@@ -125,7 +125,8 @@ memory:
   has_key: false
 ```
 
-The key is authored once under `states.cave.events`:
+The key is authored once under `states.cave.events`. The current YAML format
+uses a list for each guard value, even when it contains only one entry:
 
 ```yaml
 pick_up_key:
@@ -134,7 +135,7 @@ pick_up_key:
   result: You pick up the rusty key
   target: cave
   guard:
-    has_key: false
+    has_key: ["false"]
   set:
     has_key: true
 ```
@@ -145,7 +146,7 @@ pick_up_key:
 | `text` | Label to show in the menu | Narrative |
 | `result` | Optional account of what just happened | Narrative |
 | `target` | Destination control state, possibly the source itself | Machine |
-| `guard` | Values that must already be present for the event to be enabled | Machine |
+| `guard` | Allowed values for each memory key; every listed key must match one | Machine |
 | `set` | Values to write when the event executes | Machine |
 
 The [parser](../cmd/parser.go) decodes one YAML document with known-field

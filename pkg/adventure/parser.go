@@ -1,4 +1,4 @@
-package main
+package adventure
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-type adventureDefinition struct {
+type AdventureDefinition struct {
 	Initial string                     `yaml:"initial"`
 	Title   string                     `yaml:"title"`
 	States  map[string]stateDefinition `yaml:"states"`
@@ -22,15 +22,15 @@ type stateDefinition struct {
 }
 
 type eventDefinition struct {
-	Text        string            `yaml:"text"`
-	Result      string            `yaml:"result"`
-	Description string            `yaml:"description"`
-	Target      string            `yaml:"target"`
-	Set         map[string]string `yaml:"set"`
-	Guard       map[string]string `yaml:"guard"`
+	Text        string              `yaml:"text"`
+	Result      string              `yaml:"result"`
+	Description string              `yaml:"description"`
+	Target      string              `yaml:"target"`
+	Set         map[string]string   `yaml:"set"`
+	Guard       map[string][]string `yaml:"guard"`
 }
 
-func parseYAML(filename string) (*adventureDefinition, error) {
+func ParseYAML(filename string) (*AdventureDefinition, error) {
 	file, err := os.Open(filename)
 	if err != nil {
 		return nil, err
@@ -39,7 +39,7 @@ func parseYAML(filename string) (*adventureDefinition, error) {
 
 	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
-	var def *adventureDefinition
+	var def *AdventureDefinition
 	if err := decoder.Decode(&def); err != nil {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}

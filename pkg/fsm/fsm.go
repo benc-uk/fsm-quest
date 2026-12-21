@@ -3,6 +3,7 @@ package fsm
 import (
 	"fmt"
 	"maps"
+	"slices"
 )
 
 // ====== FSM Methods ======
@@ -41,9 +42,20 @@ func NewFSM(def Definition) (*FSM, error) {
 		transSet := make(map[string]Transition)
 
 		for event, trans := range stateDefs.Transitions {
+			// Deep clone the guard map to avoid shared references between transitions
+			guard := make(map[string][]string)
+			for k, v := range trans.Guard {
+				// reject empty lists in the guard
+				if len(v) == 0 {
+					return nil, fmt.Errorf("state %s, event %s: guard %s cannot have an empty list", name, event, k)
+				}
+
+				guard[k] = slices.Clone(v)
+			}
+
 			transSet[event] = Transition{
 				Target: trans.Target,
-				Guard:  maps.Clone(trans.Guard),
+				Guard:  guard,
 				Set:    maps.Clone(trans.Set),
 			}
 		}
@@ -146,13 +158,20 @@ func (s State) IsTerminal() bool {
 
 type Transition struct {
 	Target string
-	Guard  map[string]string
+	Guard  map[string][]string
 	Set    map[string]string
 }
 
+// enabled checks if the transition is allowed based on the current memory state.
+// implements 'or' logic for guards: all conditions must be satisfied for the transition to be enabled.
 func (t Transition) enabled(memory map[string]string) bool {
 	for key, required := range t.Guard {
-		if val, ok := memory[key]; !ok || val != required {
+		val, ok := memory[key]
+		if !ok {
+			return false
+		}
+
+		if !slices.Contains(required, val) {
 			return false
 		}
 	}

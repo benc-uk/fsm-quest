@@ -1,0 +1,155 @@
+/* Global styles for adventure game has a bookish feel for a fantasy setting */
+
+body {
+  min-height: 100vh;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  box-sizing: border-box;
+  background: radial-gradient(ellipse at top, #23463f, #102825 60%, #091918);
+  color: #f5ecd8;
+  font-family: Georgia, serif;
+  line-height: 1.6;
+}
+
+.location {
+  margin: 1.5rem 0;
+  padding: clamp(1.4rem, 4vw, 2.25rem);
+  color: #382615;
+  font-size: 1.125rem;
+  background:
+    radial-gradient(ellipse at center, #fffae6 0%, transparent 85%),
+    linear-gradient(115deg, #e6c994, #f6e5bc 35%, #eed3a1);
+  border-radius: 3px;
+  outline: 1px solid #95642e70;
+  outline-offset: -0.5rem;
+  box-shadow: inset 0 0 1.5rem #91551633, 0 4px 12px #160d0766;
+}
+
+.location p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.location p:first-child {
+  display: flow-root;
+}
+
+.location p:first-child::first-letter {
+  float: left;
+  margin-right: 0.08em;
+  color: #87371f;
+  font-size: 3.5em;
+  font-weight: bold;
+  line-height: 0.9;
+  text-shadow: 1px 1px #fff1c6, 2px 2px #c99952;
+}
+
+@media (min-width: 48rem) {
+  .location p {
+    text-align: justify;
+    hyphens: auto;
+  }
+}
+
+.location p + p {
+  margin-top: 0.6em;
+}
+
+button {
+  font-family: Georgia, serif;
+  display: block;
+  font-size: 1rem;
+  padding: 0.6rem 1rem;
+  margin: 0.5rem 0;
+  border: 2px solid #af902a;
+  border-radius: 4px;
+  background: #553c15;
+  color: #f0f0f0;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+  box-shadow: 4px 4px 8px #000000e0;
+}
+
+button:hover {
+  background: #74541d;
+  transform: translateX(4px);
+}
+
+button:focus-visible {
+  outline: 3px solid #d4af37;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.restart {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 2rem;
+  color: #eed4a2;
+  background: transparent;
+  border: 1px solid #b29a72;
+  box-shadow: none;
+}
+
+.restart:hover {
+  background: #f5ecd81a;
+  transform: none;
+}
+
+#game:has(.ending) h1 {
+  margin-top: clamp(1rem, 7vh, 5rem);
+  text-align: center;
+}
+
+.ending {
+  margin: clamp(2rem, 6vh, 4rem) 0 0;
+  color: #f6dda6;
+  font: italic clamp(2.5rem, 7vw, 3.5rem) / 1.2 Georgia, serif;
+  text-align: center;
+  text-shadow: 0 2px 4px #0006;
+}
+
+.ending img {
+  display: block;
+  width: min(100%, 20rem);
+  height: auto;
+  margin: 0 auto 0.75rem;
+}
+
+#game:has(.ending) + .restart {
+  display: flex;
+  width: fit-content;
+  margin: 1.5rem auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ending {
+    animation: fadeIn 0.7s ease-out;
+  }
+}
+
+.result {
+  padding: 0.8rem 0.5rem;
+  background: #000000ab;
+  animation: fadeIn 0.5s ease-out;
+  font-style: italic;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

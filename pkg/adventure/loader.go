@@ -1,19 +1,21 @@
-package main
+package adventure
 
-import "fsm-quest/pkg/fsm"
+import (
+	"fsm-quest/pkg/fsm"
+)
 
-// loadAdventure loads the parsed adventure definition into an FSM and a string store.
+// LoadAdventure loads the parsed adventure definition into an FSM and a string store.
 // This keeps the narrative text separate from the FSM transitions, allowing for easy retrieval of story content while maintaining the FSM logic.
-func loadAdventure(adventure *adventureDefinition) (*fsm.FSM, *stringStore, error) {
+func LoadAdventure(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 	store := NewStringStore()
 	fsmDef := fsm.Definition{
-		Initial: adventure.Initial,
+		Initial: definition.Initial,
 		States:  map[string]fsm.StateDefinition{},
-		Memory:  adventure.Memory,
+		Memory:  definition.Memory,
 	}
 
-	store.Set("title", adventure.Title)
-	for name, state := range adventure.States {
+	store.Set("title", definition.Title)
+	for name, state := range definition.States {
 		fsmTransitions := map[string]fsm.Transition{}
 
 		// Extract narrative for the state

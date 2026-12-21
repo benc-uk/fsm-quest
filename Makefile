@@ -1,6 +1,8 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help test demo
+ADVENTURE ?= adventure-3.yaml
+
+.PHONY: help test cli web
 
 help: ## 📖 Show available commands
 	@awk -F ':.*## ' 'BEGIN { print "🧭 FSM Quest\n" } \
@@ -9,5 +11,13 @@ help: ## 📖 Show available commands
 test: ## 🧪 Run all Go tests
 	@go test -v ./...
 
-demo: ## 🎮 Play the interactive demo
-	@go run ./cmd adventure-2.yaml
+cli: ## 🎮 Play the interactive demo
+	@go run ./cmd/cli $(ADVENTURE)
+
+web: ## 🌐 Run the web server with Air hot restart
+	@go run github.com/air-verse/air@v1.68.0 \
+		-tmp_dir .air-web -misc.clean_on_exit true \
+		-build.cmd "go build -o ./.air-web/web ./cmd/web" \
+		-build.entrypoint ./.air-web/web \
+		-build.include_dir cmd/web,pkg,data \
+		-build.include_ext go,html,css,svg,yaml
