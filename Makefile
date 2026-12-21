@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
 
-ADVENTURE ?= adventure-3.yaml
+ADVENTURE ?= adventure-4.yaml
 
-.PHONY: help test cli web
+.PHONY: help test cli map web
 
 help: ## 📖 Show available commands
 	@awk -F ':.*## ' 'BEGIN { print "🧭 FSM Quest\n" } \
@@ -13,6 +13,9 @@ test: ## 🧪 Run all Go tests
 
 cli: ## 🎮 Play the interactive demo
 	@go run ./cmd/cli $(ADVENTURE)
+
+map: ## 🗺️  Generate an interactive adventure map in map.html
+	@go run ./cmd/map "data/$(ADVENTURE)"
 
 web: ## 🌐 Run the web server with Air hot restart
 	@go run github.com/air-verse/air@v1.68.0 \

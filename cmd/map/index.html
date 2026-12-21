@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{if .Title}}{{.Title}} - {{end}}Adventure map</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        background: #102825;
+        color: #fff3d9;
+        font: 1rem/1.5 Georgia, serif;
+      }
+      header, nav, .key, .index { display: flex; align-items: center; gap: 0.75rem; }
+      header { padding: 1rem 1.5rem; border-bottom: 1px solid #d8b67455; overflow-wrap: anywhere; }
+      header svg { flex: none; color: #edc777; }
+      h1, h2 { margin: 0; line-height: 1.2; font-weight: normal; font-size: clamp(1.25rem, 2vw, 1.7rem); }
+      h3, small, #totals { font: bold 0.74rem/1.4 system-ui, sans-serif; letter-spacing: 0.09em; text-transform: uppercase; }
+      header small, #totals { color: #edc777; }
+      #totals { margin-left: auto; }
+      main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(20rem, 27vw, 25rem); min-height: 0; }
+      section {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        background: radial-gradient(#f3ddab1a 1px, transparent 1px) 0 0 / 22px 22px,
+                    radial-gradient(ellipse at center, #234b43, #0b211f);
+      }
+      #graph { width: 100%; height: 100%; touch-action: none; }
+      #status, noscript { position: absolute; inset: 40% 1rem auto; text-align: center; }
+      nav { flex: none; margin-left: 0.5rem; gap: 0.35rem; white-space: nowrap; }
+      nav[hidden] { display: none; }
+      button { cursor: pointer; font: inherit; }
+      button:focus-visible { outline: 3px solid #ce8130; outline-offset: 2px; }
+      nav button {
+        color: inherit;
+        background: #1e403b;
+        border: 1px solid #c4b68888;
+        border-radius: 5px;
+        min-width: 2.25rem;
+        height: 2.25rem;
+        font: bold 1rem system-ui, sans-serif;
+      }
+      nav button:hover { background: #366157; }
+      aside {
+        overflow: auto;
+        padding: clamp(1rem, 2vw, 1.75rem);
+        background: linear-gradient(120deg, #fff5da, #efdcaf);
+        color: #382615;
+        overflow-wrap: anywhere;
+      }
+      aside button { padding: 0; border: 0; background: none; color: #17574b; text-align: left; }
+      aside button:hover { text-decoration: underline; }
+      h3 { color: #813c27; margin: 1.6rem 0 0.5rem; }
+      .key { margin: 0.35rem 0; }
+      .key span { width: 1.5rem; text-align: center; }
+      .start, .end { height: 0.9rem; border-radius: 3px; border: 1px solid #5c5837; }
+      .start { background: #84dfc4; }
+      .end { background: #ffce70; }
+      .condition { border-top: 2px dashed #804224; }
+      .count { color: white; background: #993f26; border-radius: 1rem; font: bold 0.85rem/1.5 system-ui; }
+      .index, article { padding: 0.6rem 0; border-top: 1px solid #69492444; }
+      .index { width: 100%; justify-content: space-between; }
+      .back { display: block; margin-bottom: 1.25rem; }
+      aside > small { display: block; }
+      code { display: block; font-size: 0.82rem; color: #794125; white-space: pre-wrap; }
+      p { white-space: pre-line; margin: 0.65rem 0; }
+      article p { font-size: 0.95rem; }
+      article button { margin-top: 0.6rem; }
+      @media (max-width: 48rem) {
+        header { padding: 0.75rem; justify-content: space-between; }
+        header svg, #totals { display: none; }
+        main { grid-template-columns: 1fr; grid-template-rows: 55% 45%; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="24" cy="24" r="19"/>
+        <path d="M24 1 28 20 47 24 28 28 24 47 20 28 1 24 20 20Z"/>
+        <path d="M24 1V24L20 20ZM47 24H24L28 20ZM24 47V24L28 28ZM1 24H24L20 28Z" fill="currentColor"/>
+      </svg>
+      <div>
+        <small>FSM Quest &middot; World map</small>
+        <h1>{{or .Title "Untitled adventure"}}</h1>
+      </div>
+      <span id="totals"></span>
+      <nav aria-label="Map controls" hidden>
+        <button id="out" aria-label="Zoom out">&minus;</button>
+        <button id="in" aria-label="Zoom in">+</button>
+        <button id="fit">Fit</button>
+      </nav>
+    </header>
+    <main>
+      <section aria-label="World map">
+        <div id="graph"></div>
+        <p id="status" role="status"></p>
+        <noscript>Enable JavaScript to view the map.</noscript>
+      </section>
+      <aside aria-label="Map details"></aside>
+    </main>
+    <script id="world" type="application/json">{{.}}</script>
+    <script src="https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js"
+            integrity="sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm"
+            crossorigin="anonymous"></script>
+    <script>
+      const world = JSON.parse(document.querySelector('#world').textContent);
+      const panel = document.querySelector('aside');
+      const notice = document.querySelector('#status');
+      const nodes = world.Scenes.map(s => ({ id: 'scene:' + s.ID, data: s }));
+      const edges = world.Routes.map((r, i) => ({
+        id: 'route:' + i, source: 'scene:' + r.Source, target: 'scene:' + r.Target, data: r,
+      }));
+      const names = new Map(nodes.map(n => [n.id, n.data.Title || n.data.ID]));
+      const actions = nodes.reduce((sum, n) => sum + n.data.Actions.length, 0);
+      const travel = edges.reduce((sum, e) => sum + e.data.Choices.length, 0);
+      const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+      document.querySelector('#totals').textContent = count(nodes.length, 'scene') + ' / ' + count(actions + travel, 'choice');
+
+      function add(parent, tag, text, className = '') {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        el.className = className;
+        parent.append(el);
+        return el;
+      }
+
+      function overview() {
+        add(panel, 'h2', 'Explore the world');
+        add(panel, 'p', 'Drag a scene to move it, drag the background to pan, or scroll to zoom. Click a scene or arrow to inspect its choices. Click empty space to clear the selection.');
+        add(panel, 'h3', 'Map key');
+        for (const [style, label] of [['start', 'Starting scene'], ['end', 'Ending'], ['condition', 'Requires a condition'], ['count', 'Actions that stay here']]) {
+          const row = add(panel, 'div', '', 'key');
+          add(row, 'span', style === 'count' ? '#' : '', style);
+          add(row, 'div', label);
+        }
+        if (edges.some(e => e.data.Choices.length > 1)) add(panel, 'p', 'Numbers on arrows count choices along that route.');
+        add(panel, 'h3', 'Scene index');
+        for (const { id, data } of nodes) {
+          const button = add(panel, 'button', names.get(id), 'index');
+          if (data.Start) add(button, 'small', 'Start');
+          if (data.Terminal) add(button, 'small', 'End');
+          button.onclick = () => select(id);
+        }
+      }
+
+      function showChoice(choice, target) {
+        const card = add(panel, 'article', '');
+        add(card, 'strong', choice.Text || choice.ID);
+        add(card, 'code', choice.ID);
+        if (choice.Description) add(card, 'p', choice.Description);
+        const guards = Object.entries(choice.Guard || {});
+        if (guards.length) {
+          add(card, 'small', guards.length > 1 ? 'Requires all' : 'Requires');
+          for (const [key, values] of guards) {
+            add(card, 'code', key + ': ' + values.map(v => JSON.stringify(v)).join(' or '));
+          }
+        }
+        for (const [key, value] of Object.entries(choice.Set || {})) {
+          add(card, 'code', 'Set ' + key + ' = ' + JSON.stringify(value));
+        }
+        if (choice.Result) add(card, 'p', 'Result: ' + choice.Result);
+        if (target) add(card, 'button', 'To: ' + names.get(target)).onclick = () => select(target);
+      }
+
+      function showScene(node) {
+        const scene = node.data;
+        add(panel, 'h2', names.get(node.id));
+        add(panel, 'code', scene.ID);
+        if (scene.Start) add(panel, 'small', 'Starting scene');
+        if (scene.Terminal) add(panel, 'small', 'Ending');
+        add(panel, 'p', scene.Text);
+        if (scene.Actions.length) {
+          add(panel, 'h3', 'Local actions');
+          for (const choice of scene.Actions) showChoice(choice);
+        }
+        const routes = edges.filter(e => e.source === node.id);
+        if (routes.length) {
+          add(panel, 'h3', 'Travel');
+          for (const edge of routes) {
+            for (const choice of edge.data.Choices) showChoice(choice, edge.target);
+          }
+        }
+      }
+
+      function showRoute(edge) {
+        add(panel, 'h2', names.get(edge.source) + ' \u2192 ' + names.get(edge.target));
+        add(panel, 'code', edge.data.Source + ' \u2192 ' + edge.data.Target);
+        add(panel, 'h3', 'Travel');
+        for (const choice of edge.data.Choices) showChoice(choice, edge.target);
+      }
+
+      let graph;
+      function select(id) {
+        const active = new Set([id]);
+        for (const edge of edges) {
+          if (edge.id === id || edge.source === id || edge.target === id) {
+            active.add(edge.id).add(edge.source).add(edge.target);
+          }
+        }
+        const states = {};
+        for (const item of [...nodes, ...edges]) {
+          if (!id) states[item.id] = [];
+          else if (item.id === id) states[item.id] = ['chosen'];
+          else states[item.id] = active.has(item.id) ? ['near'] : ['muted'];
+        }
+        graph.setElementState(states, false);
+        panel.replaceChildren();
+        panel.scrollTop = 0;
+        if (!id) return overview();
+        add(panel, 'button', '\u2190 All scenes', 'back').onclick = () => select();
+        const node = nodes.find(n => n.id === id);
+        if (node) showScene(node);
+        else showRoute(edges.find(e => e.id === id));
+      }
+
+      async function render() {
+        if (!window.G6) {
+          notice.textContent = 'Could not load G6 from jsDelivr. Check your internet connection and reload the map.';
+          return;
+        }
+        graph = new G6.Graph({
+          container: 'graph', data: { nodes, edges }, padding: 24,
+          animation: false, behaviors: ['drag-element', 'drag-canvas', 'zoom-canvas'],
+          layout: {
+            type: 'd3-force', animation: false, link: { distance: 210 },
+            manyBody: { strength: -1500 }, collide: { radius: 92 },
+            x: { strength: 0.02 }, y: { strength: 0.05 },
+          },
+          node: {
+            type: 'rect',
+            style: {
+              size: [176, 64], radius: 9, cursor: 'grab', stroke: '#102825', lineWidth: 2, opacity: 1,
+              fill: n => n.data.Start ? '#84dfc4' : n.data.Terminal ? '#ffce70' : '#ffefcc',
+              labelText: n => names.get(n.id), labelPlacement: 'center', labelFill: '#302512',
+              labelFontFamily: 'Georgia, serif', labelFontSize: 19, labelLineHeight: 19, labelWordWrap: true,
+              labelMaxWidth: 156, labelMaxLines: 3, labelTextAlign: 'center',
+              badges: n => n.data.Actions.length ? [{
+                text: String(n.data.Actions.length), placement: 'right-top', offsetX: -20, offsetY: -14, fontSize: 15,
+                backgroundFill: '#993f26', fill: 'white', backgroundRadius: 12, padding: [3, 7],
+              }] : [],
+            },
+            state: {
+              chosen: { stroke: '#ffbc48', lineWidth: 5, halo: true, haloStroke: '#ffbc48' },
+              near: { stroke: '#fff4c2', lineWidth: 3 }, muted: { opacity: 0.45 },
+            },
+          },
+          edge: {
+            type: 'quadratic',
+            style: {
+              curveOffset: 37, lineWidth: 2.5, opacity: 1, endArrow: true, endArrowSize: 12,
+              cursor: 'pointer', increasedLineWidthForHitTesting: 14,
+              lineDash: e => e.data.Conditional ? [8, 5] : [],
+              stroke: e => e.data.Conditional ? '#ffce70' : '#a1cabe',
+              labelText: e => e.data.Choices.length > 1 ? String(e.data.Choices.length) : '',
+              labelAutoRotate: false, labelFill: '#fff3d9', labelFontSize: 16,
+              labelBackground: true, labelBackgroundFill: '#102825', labelPadding: 3,
+            },
+            state: {
+              chosen: { stroke: '#ffbc48', lineWidth: 5 },
+              near: { stroke: '#fff4c2', lineWidth: 3 }, muted: { opacity: 0.15 },
+            },
+          },
+        });
+        await graph.render();
+        new ResizeObserver(() => {
+          graph.resize();
+          graph.fitView();
+        }).observe(document.querySelector('#graph'));
+        graph.on('node:click', e => select(e.target.id));
+        graph.on('edge:click', e => select(e.target.id));
+        graph.on('canvas:click', () => select());
+        document.querySelector('#in').onclick = () => graph.zoomBy(1.25);
+        document.querySelector('#out').onclick = () => graph.zoomBy(0.8);
+        document.querySelector('#fit').onclick = () => graph.fitView();
+        document.querySelector('nav').hidden = false;
+        overview();
+      }
+
+      render().catch(error => {
+        notice.textContent = 'Could not draw the map: ' + error.message;
+        console.error(error);
+      });
+    </script>
+  </body>
+</html>
