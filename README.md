@@ -6,8 +6,8 @@ anything about games?**
 FSM Quest explores two ways to model game rules in Go: a plain finite
 state machine (FSM) and an extended finite state machine (EFSM) with
 variables, guards and assignments. The choose-your-own-adventure stories
-are test cases. They let us compare what each model can express, how much
-the author has to write and what decisions the player actually gets to make.
+let us compare what each model can express, how much the author has to
+write and what decisions the player actually gets to make.
 
 The constraint throughout is that **the machine decides what can happen,
 the narrative describes it, and the interface presents it**. If the
@@ -26,6 +26,11 @@ reports trace that idea through working examples, diagrams and measurements.
 | [Phase 1: A pure FSM](docs/phase-1.md) | Can a graph alone handle branching, convergence, revisits and endings? | 6 | 6 |
 | [Phase 2: Memory, guards and assignments](docs/phase-2.md) | Can a decision in one place change what happens elsewhere without duplicating locations? | 6 | 11 |
 | [Phase 3: Interacting puzzles and two interfaces](docs/phase-3.md) | Can the same model support crafting, persistent changes and two clients? Does that make for interesting decisions? | 14 | 1,260 |
+| [Phase 4: A typed EFSM and a compiler](docs/phase-4.md) | Can the machine handle quantities and automatic consequences while staying finite, deterministic and independent of the game? | 25 | 4,406,656 |
+
+**Phase 4 is complete.** The [report](docs/phase-4.md) explains how
+expressions become typed operations, what happens between a choice and
+the next screen, and where the literal-only model starts to cost us.
 
 ## From FSM to EFSM
 
@@ -55,19 +60,20 @@ event there is at most one outcome, and the event may be unavailable.
 
 ### A transition that changes the future without changing location
 
-Here's the key pickup from the [Phase 2 definition](data/adventure-2.yaml).
-The source state is `cave` and so is the target:
+Here's the key pickup from the [Phase 2 experiment](docs/phase-2.md),
+expressed in today's syntax. The source state is `cave` and so is the
+target. The author declares `has_key: "false"` under `memory.strings`.
 
 ```yaml
 pick_up_key:
-  description: A rusty key lies on the ground in the darkness
+  description: A rusty key lies on the ground in the darkness.
   text: Pick up the mysterious key
-  result: You pick up the rusty key
+  result: You pick up the rusty key.
   target: cave
   guard:
-    has_key: ["false"]
+    has_key: "== false"
   set:
-    has_key: true
+    has_key: "= true"
 ```
 
 The **guard** determines when the event is enabled. The **assignment**
@@ -106,17 +112,18 @@ remove them from the analysis.**
 ## Where the rules live
 
 The author writes **one YAML file**. The [parser](pkg/adventure/parser.go)
-reads it and the [loader](pkg/adventure/loader.go) separates the rules from
-the words the player sees.
+reads it and the [compiler](pkg/adventure/compiler.go) translates the rules
+into a typed [machine definition](pkg/fsm/definition.go). The words the
+player sees go into a separate catalogue.
 
 ```mermaid
 flowchart TD
     YAML["Adventure YAML"] --> Parser["Parser"]
-    Parser --> Loader["Adventure loader"]
-    Loader -->|"Initial state, memory and transitions"| FSM["Extended finite state machine"]
-    Loader -->|"Scene text, descriptions, labels and results"| Store["String store"]
-    FSM -->|"Current state and enabled event IDs"| Game["Adventure"]
-    Store -->|"Story text"| Game
+    Parser --> Compiler["Adventure compiler"]
+    Compiler -->|"Typed memory, events and automatic rules"| FSM["Extended finite state machine"]
+    Compiler -->|"Scene text, descriptions, labels and results"| Store["String store"]
+    FSM -->|"State, enabled event IDs and selected values"| Game["Shared turn logic"]
+    Store -->|"Story text and display labels"| Game
     Game -->|"Screen"| CLI["Terminal UI"]
     Game -->|"Screen"| Web["Go templates + HTMX"]
     CLI -->|"Choice selected by number"| Game
@@ -141,88 +148,68 @@ The [machine tests](pkg/fsm/fsm_test.go) exercise an unrelated workflow
 with states such as `idle`, `running` and `paused`. They don't need an
 adventure definition, a parser or a client.
 
-## What 1,260 configurations taught us
+## Phase 4: What happens in one step?
 
-In [Phase 3](docs/phase-3.md#7-how-much-behaviour-is-in-the-file), we
-explored the reachable configurations of a larger definition. Every
-authored transition was reachable. There were no deadlocks. From every
-configuration there was a path to the ending.
+In [Phase 3](docs/phase-3.md), a string could describe an injury, but
+assigning `injured` to someone already `critical` could heal them. A
+bounded integer lets the author express a relative change once.
 
-There was also **only one ending**, and 18 of the 25 choices on the
-shortest route were travel. Making a silver chime consumed two items and
-opened a shortcut. Neither item had a competing use, and the shortest
-route that used the shortcut took five more turns than ignoring it.
-
-The machine captured all of those interactions. Counting configurations
-told us very little about how often the player faced a meaningful trade-off.
-
-### Phase 4: Bounded integer memory
-
-The [Phase 4 definition](data/adventure-4.yaml) groups initial values by
-type. The loader combines them into a single memory keyed by name:
+Here are two excerpts from the [Phase 4 definition](data/adventure-4.yaml):
 
 ```yaml
 memory:
   strings:
-    pickaxe: "none"
+    pickaxe: ""
   integers:
     health: {initial: 12, min: 0, max: 12}
+    rations: {initial: 0, min: 0, max: 100}
+  labels:
+    health: Health
+    rations: Rations
 ```
 
-Names must be unique across both groups. Each integer requires all three
-fields, with `min <= initial <= max`. Searching the rocks at the base of
-the cliffs adds two coins with `gold: "+= 2"`. A separate string,
-`cliff_coins`, records that the purse has been emptied.
+```yaml
+eat_rations:
+  text: Eat a day's rations by the campfire (restore up to 2 health)
+  target: campsite
+  guard:
+    rations: ">= 1"
+    health: "< 12"
+  set:
+    rations: "-= 1"
+    health: "+= 2"
+```
 
-Two questions remain open: can comparisons and relative updates turn those
-quantities into scarce resources? Can an external random input introduce
-uncertainty while keeping the machine deterministic for a given configuration
-and complete input?
+The compiler resolves the keys and converts each expression into a
+[predicate](pkg/fsm/predicate.go) or [assignment](pkg/fsm/assignment.go).
+The machine evaluates the guards against current memory. At 11 health,
+eating consumes one ration and restores one point. At 12 the event isn't
+available. Bounds constrain the result; guards determine eligibility.
+
+After a successful event the machine makes one ordered pass over global
+`automatic` rules. This lets a single rule handle zero health regardless
+of which action caused it. The clients see the final configuration, with
+`memory.labels` deciding which values to show. The machine knows neither
+what health means nor that anyone is looking at it.
+
+The experiment also exposed two limits. Each weapon and opponent needs
+its own fixed-damage case, and the outcome of each exchange is predictable.
+Variable references and bounded random inputs are [open design questions](docs/phase-4.md#9-the-next-limit-is-the-operand),
+not features of this release.
 
 ## Run the experiments
 
 From the repository root, use the [Go](https://go.dev/) toolchain specified
-in [go.mod](go.mod). Run `make cli` for the current Phase 4 experiment.
-Earlier phase reports describe their respective versions of the runtime
-and YAML format.
+in [go.mod](go.mod). Run `make cli` or `go run ./cmd/cli adventure-4.yaml`.
+Try `3 1 1 3` to see a self-transition change the menu and persist across
+a revisit. The [Phase 4 report](docs/phase-4.md#8-reproduce-the-findings-spoilers)
+includes verified routes to both endings.
 
-In Adventure 4, try `3 1 1 3` to visit the campsite, take the pickaxe,
-leave and return. The pickup and its description stay gone because the
-assignment changed `pickaxe` from `""` to `held`.
-
-Try `1 3 2 2 1 1 2 2 2 2` from a fresh start to pick up a pine branch at the
-forest edge, light it at the fire in the cliff-top ruins, descend and enter
-the cave. You need a lit torch to get inside. Climbing the cliffs costs
-no health, but the descent costs one point.
-
-At the cave entrance, squeeze through the gap to the underground stream.
-Defeat the cave goblin to open the side tunnel to the ruby seam. You can
-return for the campsite pickaxe if you need it to mine the ruby.
-
-The watchtower puzzle separates carrying a key from opening a door. Visit
-the cliff-top ruins, then look in the crow's nest at the top of the ancient
-tree. Each climb down the tree costs one health point. Once you unlock the
-wooden trapdoor, the cellar stays accessible on later visits.
-You can look for the Root Shrine and the Thorn Tunnels from the Deep Forest
-at any time. Without the map from the cellar, both trails lead you back to
-the ancient tree. In the tunnels, follow the tracks in the mud to find the
-giant centipede's den. You can back out into the tunnels, but the drop from
-there to the forest edge is one-way.
-
-From a fresh start, `3 3 1 1` takes you through the campsite and the
-Barren Farmlands to Ashwick Village and its general store. The shopkeeper
-pays 3 gold for the freshwater pearl from the Sunken Grotto. With the two
-coins from the cliffs, you can afford a sword (4 gold) and one day's
-rations (1 gold). A coin in the Heart-Spring buys another day's rations.
-Defeating the goblin or the giant centipede automatically awards one gold
-coin per enemy, once only. When injured, eat a day's rations at the
-Abandoned Campsite or Cliff Top Ruins fire to recover up to 2 health,
-to a maximum of 12.
-
-The miller by the village well knows an old rhyme about the dry river.
-At the Root Shrine, you can place the ruby and emerald in Eira's statue
-in either order, even on separate visits. Both are needed to restore the
-river and reach **Balance Restored**.
+For historical experiments, use the corresponding source snapshot:
+[v0.1.0](https://github.com/benc-uk/fsm-quest/tree/v0.1.0),
+[v0.2.0](https://github.com/benc-uk/fsm-quest/tree/v0.2.0) or
+[v0.3.0](https://github.com/benc-uk/fsm-quest/tree/v0.3.0). The earlier
+flat memory and list guards are not the Phase 4 format.
 
 The CLI takes a filename relative to [data/](data/) and numbers choices
 from 1. To experiment with your own definition, copy an example there and
@@ -234,10 +221,15 @@ run `go run ./cmd/cli my-adventure.yaml`.
 - `initial` and every event's `target` must name a defined state.
   A state with `events: {}` is terminal. A state with transitions but
   none enabled is a deadlock, not an ending.
-- Declare each `set` key under `memory.strings` or `memory.integers`.
-  Both types support `=`, and integers also support `+=` and `-=`.
-- Each `guard` key takes one comparison, such as `cliff_coins: "== hidden"`.
-  All comparisons must pass. An omitted guard always passes.
+- Declare each key once under `memory.strings` or `memory.integers`.
+  Integers require `min <= initial <= max`. Label only the values you
+  want players to see, using distinct, non-empty names.
+- Each expression has an operator and one literal token separated by
+  whitespace. Both types support `==`, `!=` and assignment `=`. Integers
+  also support `<`, `<=`, `>`, `>=`, `+=` and `-=`. Use `"== ''"` for an
+  empty string. All guard keys must match. An omitted guard always passes.
+- `automatic` is an ordered list of rules with a target, assignments or
+  both. Each sees changes from earlier rules. They never appear as choices.
 - State `text` appears on every visit. Event `text` labels a choice,
   `description` appears while it is enabled and `result` appears once
   after it executes.
@@ -257,8 +249,9 @@ but the browser loads [G6](https://g6.antv.antgroup.com/en/) from jsDelivr
 over the internet. The [map command](cmd/map/) accepts a path to any
 current-format adventure, with `-o` defaulting to `map.html`.
 
-**Spoilers:** the map shows every authored scene and choice, not just
-what a player can currently reach. Drag a scene to reposition it or drag
+**Spoilers:** the map shows every authored scene and player choice, not
+just what a player can currently reach. It doesn't draw automatic rules
+or expand memory configurations. Drag a scene to reposition it or drag
 the background to pan. Scroll to zoom and use **Fit** to see the whole
 world. Reload the page to restore the original layout. Select a scene to
 highlight its connections or an arrow to inspect its choices, conditions
@@ -280,7 +273,7 @@ machine. **Play again** or a server restart resets it for everyone.
 ### Verify the implementation
 
 Automated tests use self-contained definitions so changing a story doesn't
-break the suite. Use the playthroughs above to check the adventure itself.
+break the suite. Check story changes through manual playthroughs.
 
 ```sh
 go test ./pkg/fsm        # Graph validation, transitions, guards and memory

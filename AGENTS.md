@@ -1,15 +1,19 @@
 # FSM Quest - agent guide
 
-FSM Quest is a Go experiment in running a choose-your-own-adventure game on a
-deterministic extended finite state machine (EFSM). **The machine decides what
-can happen. The narrative describes it. The CLI and web client present it.**
-Preserve that separation.
+**The subject of FSM Quest is the FSM and EFSM, not the adventure.** The
+stories are experiments in what a domain-independent machine can express.
+Lead design discussions, phase reports and release notes with the model,
+system changes, evidence and limitations. Use small gameplay examples to
+illustrate those findings. Keep balance and walkthroughs secondary.
 
-Read [Phase 3](docs/phase-3.md) for the current model, diagrams, verified
-routes and conclusions. [Phase 1](docs/phase-1.md) and [Phase 2](docs/phase-2.md)
-are historical snapshots. Phase 3 is complete. The [original handoff](docs/adventure-fsm-handoff.md)
-and possible Phase 4 ideas (such as bounded arithmetic) are discussion,
-not a backlog of features to implement.
+The machine decides what can happen. The narrative describes it. The CLI
+and web client present it. Keep game concepts out of the Go runtime.
+
+[Phase 4](docs/phase-4.md) is complete. Read it for the current model and
+verified routes. [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md)
+and [Phase 3](docs/phase-3.md) are historical snapshots. The
+[original handoff](docs/adventure-fsm-handoff.md) and possible Phase 5
+ideas (variable references and random inputs) are discussion, not a backlog.
 
 ## Run and verify
 
@@ -19,8 +23,8 @@ Run commands from the repository root using the Go toolchain specified in
 
 ```sh
 make help                            # List available targets
-make cli                             # go run ./cmd/cli adventure-3.yaml
-make cli ADVENTURE=adventure-2.yaml   # Earlier adventure
+make cli                             # go run ./cmd/cli adventure-4.yaml
+make cli ADVENTURE=my-adventure.yaml  # Another current-format file in data/
 make map                             # Generate map.html from data/$(ADVENTURE)
 make web                             # Air on http://localhost:8080
 go run ./cmd/web                     # Same web app without Air
@@ -33,57 +37,47 @@ go vet ./...                         # Check Go code and tests
 Format changed Go files with `gofmt`. Test functionality with small, self-contained
 definitions. Do not load adventures from `data/` or test their specific routes,
 items or prose in automated tests. Check story changes through manual playthroughs.
-For changes to loading, guards, memory, narrative or menus, exercise the
-affected routes. Start fresh for each. Check the [Phase 3 playthroughs](docs/phase-3.md#1-run-the-experiment)
-when changing the current adventure:
+For changes to compilation, guards, memory, narrative or menus, exercise
+the affected routes from fresh starts. Use the [Phase 4 report](docs/phase-4.md)
+for complete winning routes, both gem orders and the automatic death ending.
+Use the corresponding Git tag for older releases; their formats differ.
 
 ```sh
-printf '%s\n' 2 2 2 | make cli           # No torch: stay at the cave entrance
-printf '%s\n' 1 3 3 2 2 2 | make cli     # Unlit branch: same outcome
-printf '%s\n' 1 3 1 1 2 2 2 1 2 2 2 3 2 2 1 1 1 3 1 2 2 1 1 1 1 | make cli  # Direct win
-printf '%s\n' 1 2 1 1 2 1 3 3 1 1 2 2 2 2 2 1 1 1 1 1 1 2 2 2 3 2 1 1 1 1 | make cli  # Stair win
-```
-
-Exactly one deeper-cave choice should appear for each torch value. The
-branch and gem descriptions disappear with their pickup choices. Crafting
-at either site consumes the cord and coins permanently. Hanging the chime
-opens the stair in both directions. Either gem can be placed first; both
-are needed to reach the spring.
-
-For shared behaviour, also check the Phase 2 locked gate, key revisit and
-both endings. The key description and pickup disappear together and stay
-gone. Only one gate choice appears, with or without the key.
-
-```sh
-printf '%s\n' 1 2 | make cli ADVENTURE=adventure-2.yaml                # Cave death
-printf '%s\n' 2 1 2 1 2 1 3 1 1 | make cli ADVENTURE=adventure-2.yaml  # Locked, then tunnel win
-printf '%s\n' 1 3 3 1 3 2 1 1 | make cli ADVENTURE=adventure-2.yaml    # Revisit, then village win
+printf '%s\n' 2 2 | make cli                   # No torch: stay outside
+printf '%s\n' 1 3 2 2 2 | make cli             # Unlit branch: same outcome
+printf '%s\n' 1 3 2 2 1 1 2 2 2 2 | make cli   # Lit torch: enter with 11 health
+printf '%s\n' 3 1 1 3 | make cli               # Pickup stays gone on revisit
+printf '%s\n' 1 1 2 4 | make cli               # Two failed routes without the map
 ```
 
 For web changes, check the initial page, a choice, a self-transition,
-the ending and **Play again** in a browser. The server loads Phase 3 and
+the ending and **Play again** in a browser. The server loads Phase 4 and
 shares one machine across requests. Avoid advancing a user's live game.
 Air restarts reset the machine; refresh any stale browser page.
 
 ## Where changes belong
 
-- [pkg/fsm](pkg/fsm/fsm.go): Keep the runtime independent of YAML, narrative,
-  input and game concepts. `NewFSM` validates the whole graph, including
-  guarded targets, and returns errors for invalid definitions. Copy the
-  caller's maps and each guard's value slices. Each machine needs private,
-  writable memory even when the definition omits initial values.
+- [Runtime](pkg/fsm/fsm.go): Keep the machine independent of YAML, prose
+  and input. `Get` returns a value copy and a presence flag, not writable
+  access to the machine. Only successful transitions change memory.
+- [Construction](pkg/fsm/definition.go): `NewFSM` validates the whole
+  definition, including disabled events and automatics. Keep memory private
+  and writable, and copy the automatic slice and each guard and assignment
+  map. Keep type-specific checks in [value.go](pkg/fsm/value.go),
+  [predicate.go](pkg/fsm/predicate.go) and [assignment.go](pkg/fsm/assignment.go).
 - [Parser](pkg/adventure/parser.go): Decode one YAML document with strict field checking.
   Keep tagged fields exported so the decoder can populate them. Do not duplicate
   graph validation here.
-- [Loader](pkg/adventure/loader.go): Split the adventure in one pass. Pass `initial`,
-  `memory` and each transition's `target`, `guard` and `set` to `fsm.NewFSM`
-  via `fsm.Definition`. Propagate errors. Put titles, scene text and each
-  event's `description`, `text` and `result` in the [string store](pkg/adventure/string_store.go).
+- [Compiler](pkg/adventure/compiler.go): Combine string and integer declarations
+  into one memory namespace. Use `compileTransition` for events and automatics,
+  resolve operands using the declared type, and propagate construction errors.
+  Keep titles, prose, event text, descriptions, results and display labels in
+  the [string store](pkg/adventure/string_store.go), not the FSM.
 - [Shared turn logic](pkg/adventure/game.go): `BuildScreen` calls `Events()`
   once, sorts by ID and builds descriptions and choices from that list.
   `ExecuteChoice` executes the event and looks up its result using the
-  **source** state and event ID, even when the destination is an ending.
-  Both clients use these functions. Never infer legal moves from prose.
+  **source** state and event ID, even on an automatic redirect. Render the
+  final state and labelled values. Never infer legal moves from prose or labels.
 - [CLI](cmd/cli/main.go): Parse a one-based number against the displayed
   `Screen.Choices`, not a fresh event list. Keep terminal layout in
   [screen.tmpl](cmd/cli/screen.tmpl) and colours in [ansi.go](cmd/cli/ansi.go).
@@ -93,6 +87,9 @@ Air restarts reset the machine; refresh any stale browser page.
   Protect shared reads, updates and the resulting screen construction with
   the same mutex. Unlock before rendering. Keep CSS and SVGs in the embedded
   [static directory](cmd/web/static/).
+- [Map](cmd/map/graph.go): Validate with `Compile`, then use the authored
+  graph rather than the current menu. Self-transitions are local actions.
+  The map does not expand memory configurations or draw automatic rules.
 
 ## Invariants to preserve
 
@@ -100,19 +97,25 @@ Air restarts reset the machine; refresh any stale browser page.
   event must be executable from that configuration (control state and memory).
   A rejected event changes neither. A self-transition can change memory and
   therefore the next menu.
-- Every `guard` key takes a **non-empty list** of strings, even for one
-  value: `torch: ["held_lit"]`. Match any listed value per key and all keys
-  together. Missing differs from `""`, `"none"` and `"false"`. An omitted
-  guard or `{}` always passes. Scalar guards are invalid. `memory` and `set`
-  use single strings. Apply `set` only after validation, preserving unmentioned
-  values. Values come from the definition, not expressions or player input.
+- Declare keys under `memory.strings` or `memory.integers` before use.
+  Integers require `min <= initial <= max`. Only `memory.labels` entries
+  are displayed; use distinct, non-empty labels for declared keys.
+- Each `guard` or `set` entry is an operator and one literal token, not a
+  list or script. Both types support `==`, `!=` and assignment `=`. Integers
+  also support `<`, `<=`, `>`, `>=`, `+=` and `-=`. Use `"== ''"` for an
+  empty string. Guards are ANDed; an omitted or empty guard passes.
+  Assignments preserve bounds, clamp integer results and leave other keys alone.
+- Ordinary events require a target. An `automatic` rule needs a target or
+  assignments. Process all rules once in declaration order after each successful
+  event, never on initialisation, rejected input or rendering. Each sees earlier
+  writes. A redirect does not stop the pass; the last matching target wins.
 - A state with no **defined** transitions is terminal, even at startup. Display
   its narrative, not its ID. The FSM does not distinguish winning from losing.
   A state with transitions but none enabled is a deadlock, not an ending.
 
 ## Editing the adventure
 
-- Edit [data/adventure-3.yaml](data/adventure-3.yaml) for the current demo.
+- Edit [data/adventure-4.yaml](data/adventure-4.yaml) for the current demo.
   Earlier adventures are historical examples, not copies to keep in sync.
   Give each choice `text` and `target`. Use `events: {}` for endings and
   avoid dots in IDs because narrative keys use dots as separators.
