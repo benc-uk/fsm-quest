@@ -13,9 +13,10 @@ import (
 func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 	store := NewStringStore()
 	fsmDef := fsm.Definition{
-		Initial: definition.Initial,
-		States:  map[string]fsm.StateDefinition{},
-		Memory:  map[string]fsm.Value{},
+		Initial:   definition.Initial,
+		States:    map[string]fsm.StateDefinition{},
+		Memory:    map[string]fsm.Value{},
+		Automatic: []fsm.Transition{},
 	}
 
 	store.set("title", definition.Title)
@@ -41,11 +42,12 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 		}
 	}
 
-	// Map memory labels from the adventure definition into the string store
-	for label, key := range definition.Memory.Labels {
+	// Map memory labels used for display purposes into the string store
+	for key, label := range definition.Memory.Labels {
 		if _, exists := fsmDef.Memory[key]; !exists {
 			return nil, nil, fmt.Errorf("undefined memory key %q for label %q", key, label)
 		}
+
 		if label == "" {
 			return nil, nil, fmt.Errorf("empty label for memory key %q", key)
 		}
@@ -54,75 +56,41 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 	}
 
 	// Populate the FSM states and transitions based on the adventure definition
-	for name, state := range definition.States {
+	for stateName, state := range definition.States {
 		fsmTransitions := map[string]fsm.Transition{}
 
 		// Extract narrative for the state
-		store.set(name+".title", state.Title)
-		store.set(name+".text", state.Text)
+		store.set(stateName+".title", state.Title)
+		store.set(stateName+".text", state.Text)
 
 		// Extract events for the pure FSM state
-		for input, eventDef := range state.Events {
-			store.set(name+".events."+input, eventDef.Text)
-			store.set(name+".events."+input+".result", eventDef.Result)
-			store.set(name+".events."+input+".description", eventDef.Description)
+		for eventName, eventDef := range state.Events {
+			store.set(stateName+".events."+eventName, eventDef.Text)
+			store.set(stateName+".events."+eventName+".result", eventDef.Result)
+			store.set(stateName+".events."+eventName+".description", eventDef.Description)
 
-			guard := make(map[string]fsm.Predicate)
-			assignments := make(map[string]fsm.Assignment)
-
-			// Guards are predicate conditions that must be satisfied for the transition to be enabled.
-			// Multiple predicates can be specified for different memory keys. All must be satisfied for the transition to be enabled.
-			for key, expression := range eventDef.Guard {
-				value, exists := fsmDef.Memory[key]
-				if !exists {
-					return nil, nil, fmt.Errorf(
-						"undefined guard key %q in event %q of state %q",
-						key, input, name,
-					)
-				}
-
-				predicate, err := parsePredicate(expression, value.Kind)
-				if err != nil {
-					return nil, nil, fmt.Errorf(
-						"state %s, event %s, guard %q: %w",
-						name, input, key, err,
-					)
-				}
-
-				guard[key] = predicate
+			// Compile the transition for the FSM
+			compiledTransition, err := compileTransition(eventDef.Target, eventDef.Guard, eventDef.Set, fsmDef.Memory)
+			if err != nil {
+				return nil, nil, fmt.Errorf("state %s, event %s: %w", stateName, eventName, err)
 			}
 
-			// Parse assignments for the transition
-			for key, assignmentDef := range eventDef.Set {
-				value, exists := fsmDef.Memory[key]
-				if !exists {
-					return nil, nil, fmt.Errorf(
-						"undefined assignment key %q in event %q of state %q",
-						key, input, name,
-					)
-				}
-
-				assignment, err := parseAssignment(assignmentDef, value.Kind)
-				if err != nil {
-					return nil, nil, fmt.Errorf(
-						"state %s, event %s, assignment %q: %w",
-						name, input, key, err,
-					)
-				}
-
-				assignments[key] = assignment
-			}
-
-			fsmTransitions[input] = fsm.Transition{
-				Target: eventDef.Target,
-				Guard:  guard,
-				Set:    assignments,
-			}
+			fsmTransitions[eventName] = compiledTransition
 		}
 
-		fsmDef.States[name] = fsm.StateDefinition{
+		fsmDef.States[stateName] = fsm.StateDefinition{
 			Transitions: fsmTransitions,
 		}
+	}
+
+	// Automatic transitions
+	for _, auto := range definition.Automatic {
+		compiledTransition, err := compileTransition(auto.Target, auto.Guard, auto.Set, fsmDef.Memory)
+		if err != nil {
+			return nil, nil, fmt.Errorf("automatic transition: %w", err)
+		}
+
+		fsmDef.Automatic = append(fsmDef.Automatic, compiledTransition)
 	}
 
 	machine, err := fsm.NewFSM(fsmDef)
@@ -131,6 +99,47 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 	}
 
 	return machine, store, nil
+}
+
+func compileTransition(target string, guardInput map[string]string, set map[string]string, memory map[string]fsm.Value) (fsm.Transition, error) {
+	guard := make(map[string]fsm.Predicate)
+	assignments := make(map[string]fsm.Assignment)
+
+	// Parse guards for the transition
+	for key, expression := range guardInput {
+		value, exists := memory[key]
+		if !exists {
+			return fsm.Transition{}, fmt.Errorf("undefined guard key %q", key)
+		}
+
+		predicate, err := parsePredicate(expression, value.Kind)
+		if err != nil {
+			return fsm.Transition{}, fmt.Errorf("guard %q: %w", key, err)
+		}
+
+		guard[key] = predicate
+	}
+
+	// Parse assignments for the transition
+	for key, assignmentDef := range set {
+		value, exists := memory[key]
+		if !exists {
+			return fsm.Transition{}, fmt.Errorf("undefined assignment key %q", key)
+		}
+
+		assignment, err := parseAssignment(assignmentDef, value.Kind)
+		if err != nil {
+			return fsm.Transition{}, fmt.Errorf("assignment %q: %w", key, err)
+		}
+
+		assignments[key] = assignment
+	}
+
+	return fsm.Transition{
+		Target: target,
+		Guard:  guard,
+		Set:    assignments,
+	}, nil
 }
 
 // parsePredicate parses a predicate string into an fsm.Predicate based on the expected value kind.

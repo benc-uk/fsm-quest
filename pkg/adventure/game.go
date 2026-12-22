@@ -14,7 +14,7 @@ type Screen struct {
 	Descriptions []string
 	Choices      []Choice
 	Terminal     bool
-	MemLabels    map[string]string
+	Labels       map[string]string
 }
 
 type Choice struct {
@@ -44,7 +44,7 @@ func BuildScreen(machine *fsm.FSM, store *StringStore, notice, result string) Sc
 	}
 
 	labels := make(map[string]string)
-	for label, key := range store.memoryLabels {
+	for key, label := range store.memoryLabels {
 		v, ok := machine.Get(key)
 		if ok {
 			switch v.Kind {
@@ -65,7 +65,7 @@ func BuildScreen(machine *fsm.FSM, store *StringStore, notice, result string) Sc
 		Descriptions: descriptions,
 		Choices:      choices,
 		Terminal:     current.IsTerminal(),
-		MemLabels:    labels,
+		Labels:       labels,
 	}
 
 	return screen

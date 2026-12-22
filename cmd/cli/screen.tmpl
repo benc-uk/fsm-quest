@@ -3,7 +3,9 @@
 
 {{end -}}
 {{.Title | green | bold}}
-
+{{with .Labels -}}
+{{range $key, $value := .}}{{$key}}:{{$value | orange}} {{end}}
+{{end}}
 {{if .Result -}}
 {{.Result | magenta}}
 

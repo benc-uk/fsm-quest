@@ -1,5 +1,16 @@
 <h1>{{.Title}}</h1>
 
+{{with .Labels}}
+  <dl class="labels">
+    {{range $label, $value := .}}
+      <div>
+        <dt>{{$label}}:</dt>
+        <dd>{{if $value}}{{$value}}{{else}}&mdash;{{end}}</dd>
+      </div>
+    {{end}}
+  </dl>
+{{end}}
+
 {{if .Notice}}
   <p>{{.Notice}}</p>
 {{end}}

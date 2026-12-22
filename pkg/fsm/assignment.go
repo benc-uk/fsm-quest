@@ -1,6 +1,8 @@
 package fsm
 
-import "fmt"
+import (
+	"fmt"
+)
 
 type Assignment struct {
 	Operation Operation
@@ -52,18 +54,8 @@ func (a Assignment) Apply(current Value) Value {
 		}
 	case Add:
 		newValue = current.Int + a.Operand.Int
-
-		// check overflow for addition
-		if newValue < current.Min {
-			newValue = current.Min
-		}
 	case Subtract:
 		newValue = current.Int - a.Operand.Int
-
-		// check underflow for subtraction
-		if newValue < current.Min {
-			newValue = current.Min
-		}
 	default:
 		return current
 	}

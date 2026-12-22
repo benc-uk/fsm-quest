@@ -2,9 +2,10 @@ package fsm
 
 // FSM is the finite state machine structure that maintains the current runtime state, memory, and state definitions.
 type FSM struct {
-	current State
-	memory  map[string]Value
-	states  map[string]State
+	current   State
+	memory    map[string]Value
+	states    map[string]State
+	automatic []Transition
 }
 
 type State struct {
@@ -59,6 +60,21 @@ func (f *FSM) Execute(action string) bool {
 	}
 
 	f.current = nextState
+
+	// After executing the transition, check for any automatic transitions that are enabled and apply them
+	for _, auto := range f.automatic {
+		if f.enabled(auto) {
+			// Apply the set of assignments regardless of whether the target state exists
+			for key, a := range auto.Set {
+				f.memory[key] = a.Apply(f.memory[key])
+			}
+
+			nextState, exists := f.states[auto.Target]
+			if exists {
+				f.current = nextState
+			}
+		}
+	}
 
 	return true
 }

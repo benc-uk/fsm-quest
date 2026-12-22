@@ -126,7 +126,7 @@ func TestNewFSMRejectsInvalidDefinitions(t *testing.T) {
 					"skip": {Target: "missing"},
 				}},
 			},
-			wantErr: "state running has transition to undefined state missing",
+			wantErr: `event "skip" in state "running": undefined target state "missing"`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -66,8 +66,6 @@ func play(machine *fsm.FSM, store *adventure.StringStore, in io.Reader, out io.W
 		if err != nil {
 			return fmt.Errorf("executing template: %w", err)
 		}
-		// TEMP: look at memory labels
-		fmt.Fprintln(out, "Memory Labels:", screen.MemLabels)
 
 		// If the current state is terminal, end the game
 		if screen.Terminal {

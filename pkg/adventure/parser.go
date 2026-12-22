@@ -9,10 +9,11 @@ import (
 )
 
 type AdventureDefinition struct {
-	Initial string                     `yaml:"initial"`
-	Title   string                     `yaml:"title"`
-	States  map[string]stateDefinition `yaml:"states"`
-	Memory  memoryDefinition           `yaml:"memory"`
+	Initial   string                     `yaml:"initial"`
+	Title     string                     `yaml:"title"`
+	States    map[string]stateDefinition `yaml:"states"`
+	Memory    memoryDefinition           `yaml:"memory"`
+	Automatic []automaticDefinition      `yaml:"automatic"`
 }
 
 type memoryDefinition struct {
@@ -48,6 +49,12 @@ type eventDefinition struct {
 	Target      string            `yaml:"target"`
 	Set         map[string]string `yaml:"set"`
 	Guard       map[string]string `yaml:"guard"`
+}
+
+type automaticDefinition struct {
+	Target string            `yaml:"target"`
+	Set    map[string]string `yaml:"set"`
+	Guard  map[string]string `yaml:"guard"`
 }
 
 func ParseYAML(filename string) (*AdventureDefinition, error) {

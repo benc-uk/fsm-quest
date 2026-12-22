@@ -166,12 +166,13 @@ memory:
   strings:
     pickaxe: "none"
   integers:
-    health: {initial: 10, min: 0, max: 10}
+    health: {initial: 12, min: 0, max: 12}
 ```
 
 Names must be unique across both groups. Each integer requires all three
-fields, with `min <= initial <= max`. This first step loads and validates
-integers. Guards and assignments still operate on strings only.
+fields, with `min <= initial <= max`. Searching the rocks at the base of
+the cliffs adds two coins with `gold: "+= 2"`. A separate string,
+`cliff_coins`, records that the purse has been emptied.
 
 Two questions remain open: can comparisons and relative updates turn those
 quantities into scarce resources? Can an external random input introduce
@@ -187,7 +188,41 @@ and YAML format.
 
 In Adventure 4, try `3 1 1 3` to visit the campsite, take the pickaxe,
 leave and return. The pickup and its description stay gone because the
-assignment changed `pickaxe` from `none` to `obtained`.
+assignment changed `pickaxe` from `""` to `held`.
+
+Try `1 3 2 2 1 1 2 2 2 2` from a fresh start to pick up a pine branch at the
+forest edge, light it at the fire in the cliff-top ruins, descend and enter
+the cave. You need a lit torch to get inside. Climbing the cliffs costs
+no health, but the descent costs one point.
+
+At the cave entrance, squeeze through the gap to the underground stream.
+Defeat the cave goblin to open the side tunnel to the ruby seam. You can
+return for the campsite pickaxe if you need it to mine the ruby.
+
+The watchtower puzzle separates carrying a key from opening a door. Visit
+the cliff-top ruins, then look in the crow's nest at the top of the ancient
+tree. Each climb down the tree costs one health point. Once you unlock the
+wooden trapdoor, the cellar stays accessible on later visits.
+You can look for the Root Shrine and the Thorn Tunnels from the Deep Forest
+at any time. Without the map from the cellar, both trails lead you back to
+the ancient tree. In the tunnels, follow the tracks in the mud to find the
+giant centipede's den. You can back out into the tunnels, but the drop from
+there to the forest edge is one-way.
+
+From a fresh start, `3 3 1 1` takes you through the campsite and the
+Barren Farmlands to Ashwick Village and its general store. The shopkeeper
+pays 3 gold for the freshwater pearl from the Sunken Grotto. With the two
+coins from the cliffs, you can afford a sword (4 gold) and one day's
+rations (1 gold). A coin in the Heart-Spring buys another day's rations.
+Defeating the goblin or the giant centipede automatically awards one gold
+coin per enemy, once only. When injured, eat a day's rations at the
+Abandoned Campsite or Cliff Top Ruins fire to recover up to 2 health,
+to a maximum of 12.
+
+The miller by the village well knows an old rhyme about the dry river.
+At the Root Shrine, you can place the ruby and emerald in Eira's statue
+in either order, even on separate visits. Both are needed to restore the
+river and reach **Balance Restored**.
 
 The CLI takes a filename relative to [data/](data/) and numbers choices
 from 1. To experiment with your own definition, copy an example there and
@@ -199,14 +234,10 @@ run `go run ./cmd/cli my-adventure.yaml`.
 - `initial` and every event's `target` must name a defined state.
   A state with `events: {}` is terminal. A state with transitions but
   none enabled is a deadlock, not an ending.
-- Declare every `set` key under `memory.strings` before using it. An
-  undeclared key or an integer target prevents the adventure from loading,
-  even when the event's guard is initially false. An explicit `""` counts
-  as a declared string.
-- Each `guard` key takes a non-empty list of allowed strings, even for
-  one value. Match any value within a list and all keys together.
-  For example, `torch: ["none", "held_unlit"]` covers both ways to
-  arrive at the cave without light. An omitted guard always passes.
+- Declare each `set` key under `memory.strings` or `memory.integers`.
+  Both types support `=`, and integers also support `+=` and `-=`.
+- Each `guard` key takes one comparison, such as `cliff_coins: "== hidden"`.
+  All comparisons must pass. An omitted guard always passes.
 - State `text` appears on every visit. Event `text` labels a choice,
   `description` appears while it is enabled and `result` appears once
   after it executes.
@@ -248,9 +279,12 @@ machine. **Play again** or a server restart resets it for everyone.
 
 ### Verify the implementation
 
+Automated tests use self-contained definitions so changing a story doesn't
+break the suite. Use the playthroughs above to check the adventure itself.
+
 ```sh
 go test ./pkg/fsm        # Graph validation, transitions, guards and memory
-go test ./pkg/adventure  # Parsing, loading and interactions in the demo
+go test ./pkg/adventure  # Parsing, compilation and shared turn logic
 go test -v ./...         # All tests (also: make test)
 go vet ./...
 ```

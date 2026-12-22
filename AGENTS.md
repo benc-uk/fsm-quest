@@ -26,11 +26,13 @@ make web                             # Air on http://localhost:8080
 go run ./cmd/web                     # Same web app without Air
 make test                            # go test -v ./...
 go test ./pkg/fsm                    # Machine behaviour
-go test ./pkg/adventure              # Parser, loader and chime puzzle
+go test ./pkg/adventure              # Parser, compiler and shared turn logic
 go vet ./...                         # Check Go code and tests
 ```
 
-Format changed Go files with `gofmt`. Add focused tests for changed behaviour.
+Format changed Go files with `gofmt`. Test functionality with small, self-contained
+definitions. Do not load adventures from `data/` or test their specific routes,
+items or prose in automated tests. Check story changes through manual playthroughs.
 For changes to loading, guards, memory, narrative or menus, exercise the
 affected routes. Start fresh for each. Check the [Phase 3 playthroughs](docs/phase-3.md#1-run-the-experiment)
 when changing the current adventure:
