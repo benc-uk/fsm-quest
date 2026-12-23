@@ -3,6 +3,7 @@ package adventure
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -19,7 +20,10 @@ func TestParseYAML(t *testing.T) {
 	const input = `title: The Escape
 initial: hall
 memory:
-  strings: {locked: "false", weather: clear, door: open}
+  strings:
+    locked: {initial: "false", values: ["true", "false"]}
+    weather: {initial: clear, values: [clear, wet]}
+    door: {initial: open, values: [open, closed]}
 states:
   hall:
     title: The Hall
@@ -46,6 +50,10 @@ states:
 	}
 	if def.Title != "The Escape" || def.Initial != "hall" {
 		t.Fatalf("unexpected definition: %+v", def)
+	}
+	locked := def.Memory.Strings["locked"]
+	if locked.Initial == nil || *locked.Initial != "false" || !slices.Equal(locked.Values, []string{"true", "false"}) {
+		t.Errorf("unexpected locked declaration: %+v", locked)
 	}
 	hall := def.States["hall"]
 	if hall.Title != "The Hall" || hall.Text != "The door is open.\nYou hear birdsong.\n" {

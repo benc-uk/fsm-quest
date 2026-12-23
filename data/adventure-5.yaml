@@ -1,0 +1,641 @@
+# Free-roaming adventure in the foothills of Mount Kythe.
+title: The Forgotten Kingdom V
+initial: centipede_den
+
+memory:
+  strings:
+    pickaxe: { initial: none, values: [none, held] }
+    silver_key: { initial: none, values: [none, held] }
+    forest_map: { initial: none, values: [none, held] }
+    trapdoor: { initial: locked, values: [locked, open] }
+    pearl: { initial: none, values: [none, held, sold] }
+    sword: { initial: none, values: [none, held] }
+    torch: { initial: none, values: [none, unlit, lit] }
+    emerald: { initial: none, values: [none, held, placed] }
+    ruby: { initial: none, values: [none, held, placed] }
+  integers:
+    health: { initial: 12, min: 0, max: 12 }
+    gold: { initial: 0, min: 0, max: 100 }
+    rations: { initial: 0, min: 0, max: 100 }
+    goblin_health: { initial: 5, min: 0, max: 5 }
+    giant_centipede_health: { initial: 8, min: 0, max: 8 }
+    player_atk: { initial: 1, min: 1, max: 4 }
+  labels:
+    health: Health
+    gold: "Gold Coins"
+    pickaxe: "Pickaxe"
+    silver_key: "Silver Key"
+    forest_map: "Forest Map"
+    pearl: Pearl
+    sword: Sword
+    rations: Rations
+    torch: Torch
+    emerald: Emerald
+    ruby: Ruby
+
+automatic:
+  - once: true
+    guard:
+      goblin_health: "== 0"
+    set:
+      gold: "+= 1"
+  - once: true
+    guard:
+      giant_centipede_health: "== 0"
+    set:
+      gold: "+= 1"
+  - guard:
+      health: "== 0"
+    target: death
+
+states:
+  start:
+    title: The Ashen Verge
+    text: |-
+      Days of walking have brought you to a strip of ash-grey earth in the foothills of Mount Kythe. Craggy cliffs rise on one side. On the other, a dark wall of trees marks what you take to be the edge of the ancient forest of Eldoria.
+      You've followed the dry riverbed upstream to find out what became of the water that once fed the valley. A wisp of smoke drifts from a deserted campsite nearby.
+    events:
+      enter_forest:
+        text: Enter the foreboding forest
+        target: forest_entrance
+      head_to_cliffs:
+        text: Head towards the craggy cliffs
+        target: cliff_base
+      investigate_campsite:
+        text: Investigate the campsite
+        target: campsite
+
+  forest_entrance:
+    title: Edge of the Forest
+    text: High above you, a few leaves stir. Down among the roots, the air is still. Deer tracks lead away from the foot of a steep bank crowned with white thorns.
+    events:
+      return_to_start:
+        text: Leave the forest for the Ashen Verge
+        target: start
+      go_deeper:
+        text: Go deeper into the forest
+        target: deep_forest
+      take_fallen_branch:
+        text: Pick up the fallen pine branch
+        target: forest_entrance
+        description: A fallen pine branch lies among the roots, its broken end thick with resin.
+        result: You pick up the branch. With a little fire, it would make a fine torch.
+        guard:
+          torch: "== none"
+        set:
+          torch: "= unlit"
+
+  thorn_tunnels:
+    title: Thorn Tunnels
+    text: White thorns knit together overhead. One tunnel leads back to the great tree. In another, hoofprints lead to the lip of a bank too steep to climb back up. A narrow gully winds down into the mist.
+    events:
+      follow_tracks:
+        text: Slide down the bank to the forest edge
+        target: forest_entrance
+      head_for_tree:
+        text: Duck under the thorns toward the great tree
+        target: deep_forest
+      take_gully:
+        text: Follow a twisting gully down into the mist
+        target: mist_hollow
+      venture_into_den:
+        text: Crawl into the burrow beneath the roots
+        target: centipede_den
+        description: Two rows of pinpricks in the mud lead to a round burrow beneath the roots. A dry clicking comes from inside.
+
+  centipede_den:
+    title: Giant Centipede's Den
+    text: The burrow widens into a low chamber. It's dim and smells of damp earth.
+    events:
+      return_to_thorn_tunnels:
+        text: Back away into the Thorn Tunnels
+        target: thorn_tunnels
+      # attack_with_sword:
+      #   text: Strike with your sword
+      #   target: centipede_den
+      #   result: Your blade cuts through its armour, but its mandibles catch your leg.
+      #   description: A giant centipede rears up, its body coiled and ready to strike.
+      #   guard:
+      #     sword: "== held"
+      #     giant_centipede_health: "> 0"
+      #   set:
+      #     giant_centipede_health: "-= 4"
+      #     health: "-= 1"
+      # attack_with_bare_hands:
+      #   text: Strike with your bare hands
+      #   target: centipede_den
+      #   result: Your bare hands slap against its armour doing little damage, but its mandibles catch your leg.
+      #   description: A giant centipede rears up, its body coiled and ready to strike.
+      #   guard:
+      #     sword: "== none"
+      #     pickaxe: "== none"
+      #     giant_centipede_health: "> 0"
+      #   set:
+      #     giant_centipede_health: "-= 1"
+      #     health: "-= 1"
+      attack:
+        text: Strike the centipede
+        target: centipede_den
+        result: You strike the centipede with all your might.
+        description: A giant centipede rears up, its body coiled and ready to strike.
+        guard:
+          sword: "== none"
+          pickaxe: "== held"
+          giant_centipede_health: "> 0"
+        set:
+          giant_centipede_health: "-= $player_atk"
+          health: "-= 1"
+      take_emerald:
+        text: Take the emerald
+        target: centipede_den
+        description: You've claimed a gold coin from the fallen centipede's nest. Beside the imprint of the coin, a green gemstone glints in the dirt.
+        result: You pick up the hidden emerald from the burrow floor.
+        guard:
+          giant_centipede_health: "<= 0"
+          emerald: "== none"
+        set:
+          emerald: "= held"
+
+  mist_hollow:
+    title: Mist Hollow
+    text: Mist lies knee-deep in a hollow below the thorns. A flight of mossy steps climbs out on the far side.
+    events:
+      climb_gully:
+        text: Wind up the gully toward the white thorns
+        target: thorn_tunnels
+      climb_steps:
+        text: Climb the mossy steps
+        target: root_shrine
+
+  cliff_base:
+    title: Base of the Cliffs
+    text: A jumble of fallen boulders almost hides the narrow mouth of a cave. Just above it, a steep path zigzags up the cliff face.
+    events:
+      enter_cave:
+        text: Enter the cave
+        target: cave_entrance
+        guard:
+          torch: "== lit"
+      enter_cave_in_darkness:
+        text: Try to enter the cave
+        target: cliff_base
+        result: The ground drops away just inside the cave mouth. You'll need a lit torch to find your footing.
+        guard:
+          torch: "!= lit"
+      climb_cliffs:
+        text: Climb the steep path up the cliffs
+        target: cliff_top
+      return_to_start:
+        text: Return to the Ashen Verge
+        target: start
+      search_rocks:
+        text: Search the loose rocks at the foot of the cliffs
+        target: cliff_base
+        description: A scrap of leather sticks out from between two loose rocks.
+        result: You ease the rocks apart and pull out a crumbling purse. Two gold coins tumble into your palm.
+        once: true
+        set:
+          gold: "+= 2"
+
+  campsite:
+    title: Abandoned Campsite
+    text: A ring of soot-darkened stones surrounds the glowing embers of a campfire. Beyond the firepit, a cart track leads through a gap in a dry stone wall and out into the fields.
+    events:
+      eat_rations:
+        text: Eat a day's rations by the campfire (restore up to 2 health)
+        target: campsite
+        result: You warm the cheese over the embers and eat it with the dried apples. You feel stronger.
+        guard:
+          rations: ">= 1"
+          health: "< 12"
+        set:
+          rations: "-= 1"
+          health: "+= 2"
+      return_to_start:
+        text: Return to the Ashen Verge
+        target: start
+      pickup_pickaxe:
+        text: Pick up the abandoned pickaxe
+        target: campsite
+        description: You see an abandoned pickaxe lying among the ashes
+        result: You pick up the abandoned pickaxe, it feels sturdy in your hands
+        set:
+          pickaxe: = held
+          player_atk: "= 2"
+        guard:
+          pickaxe: "!= held"
+      take_farm_track:
+        text: Follow the cart track into the fields
+        target: barren_farmlands
+
+  barren_farmlands:
+    title: Barren Farmlands
+    text: The track winds between fields of cracked earth. A scarecrow in a faded blue coat stands watch over the bare furrows. Up ahead, the rooftops of a village cluster around a stone bell tower.
+    events:
+      continue_to_village:
+        text: Follow the track to the village
+        target: village
+      return_to_campsite:
+        text: Head back through the fields to the campsite
+        target: campsite
+
+  village:
+    title: Ashwick Village
+    text: A few villagers wait their turn at the well in the shadow of the bell tower. Across the square, a sign painted with a golden sheaf of wheat swings above the open door of the general store.
+    events:
+      talk_to_miller:
+        text: Speak to the miller by the well
+        target: village
+        description: An old miller sits on the rim of the well, patching a flour sack.
+        result: |-
+          "I used to hear the mill wheel turning from here," she says. "Now all I've got is the rhyme my mother taught me."
+          She taps it out on the stones. "Red beneath the mountain, green beneath the thorn. When the Lady sees again, the river is reborn."
+      enter_general_store:
+        text: Enter the general store
+        target: general_store
+      return_to_farmlands:
+        text: Take the cart track back to the barren farmlands
+        target: barren_farmlands
+
+  general_store:
+    title: General Store
+    text: |-
+      A brass bell hangs just inside the door. Coils of rope, tin lanterns and jars of salt crowd the shelves. Behind the counter, the grain bins stand empty.
+      A chalkboard lists swords at 4 gold and a day's rations at 1 gold. Below the prices, the shopkeeper has scrawled, "Wanted: freshwater pearls from the Sunken Grotto. 3 gold each."
+    events:
+      sell_pearl:
+        text: Sell the freshwater pearl for 3 gold
+        target: general_store
+        result: The shopkeeper holds the pearl up to the light, nods and counts three gold coins into your hand.
+        guard:
+          pearl: "== held"
+          gold: "<= 97"
+        set:
+          pearl: "= sold"
+          gold: "+= 3"
+      buy_sword:
+        text: Buy a sword for 4 gold
+        target: general_store
+        result: You hand over four gold coins and buckle a short sword in a worn leather scabbard to your belt.
+        guard:
+          gold: ">= 4"
+          sword: "== none"
+        set:
+          gold: "-= 4"
+          sword: "= held"
+          player_atk: "= 4"
+      buy_rations:
+        text: Buy a day's rations for 1 gold
+        target: general_store
+        result: For one gold coin, the shopkeeper wraps some hard cheese and dried apples in waxed cloth. You tuck the bundle into your pack.
+        guard:
+          gold: ">= 1"
+          rations: "< 100"
+        set:
+          gold: "-= 1"
+          rations: "+= 1"
+      return_to_village:
+        text: Step back into the village square
+        target: village
+
+  cave_entrance:
+    title: Cave Entrance
+    text: Your torch reveals a flight of uneven steps cut into the rock. At the bottom, the cave widens. You hear running water through a low gap in the wall.
+    events:
+      head_back:
+        text: Head back to the base of the cliffs
+        target: cliff_base
+      head_deeper:
+        text: Head deeper into the cave
+        target: deep_cave
+      squeeze_through_gap:
+        text: Squeeze through the gap towards the sound of water
+        target: cave_stream
+
+  deep_cave:
+    title: Deep Cave
+    text: A stream comes round a bend in the cave and spills over a shelf of rock into a dark pool far below. A narrow ledge zigzags down beside the falls.
+    events:
+      return_to_cave_entrance:
+        text: Head back to the cave entrance
+        target: cave_entrance
+      trace_stream:
+        text: Follow the stream upstream around the bend
+        target: cave_stream
+      walk_ledge:
+        text: Follow the ledge down beside the falls
+        target: sunken_grotto
+
+  cave_stream:
+    title: Underground Stream
+    text: Cold water seeps through a crack in the rock and runs ankle-deep over the pebbles at your feet. The stream bends away towards the sound of a waterfall. A dry passage slopes steeply down beside it.
+    events:
+      descend_passage:
+        text: Take the steep passage down to the pool
+        target: sunken_grotto
+      return_to_cave_entrance:
+        text: Squeeze through the gap to the cave entrance
+        target: cave_entrance
+      follow_stream:
+        text: Follow the stream down to the top of the falls
+        target: deep_cave
+      attack_with_sword:
+        text: Strike the goblin with your sword
+        target: cave_stream
+        description: A cave goblin blocks a narrow side tunnel, gripping a stone club in both hands.
+        result: You slip past the goblin's guard and strike with your sword. Its club catches your shoulder.
+        guard:
+          sword: "== held"
+          goblin_health: "> 0"
+        set:
+          goblin_health: "-= 4"
+          health: "-= 1"
+      attack_with_pickaxe:
+        text: Strike the goblin with your pickaxe
+        target: cave_stream
+        description: A cave goblin blocks a narrow side tunnel, gripping a stone club in both hands.
+        result: You land a blow with the pickaxe, but the goblin clips your ribs with its club.
+        guard:
+          sword: "== none"
+          pickaxe: "== held"
+          goblin_health: "> 0"
+        set:
+          goblin_health: "-= 2"
+          health: "-= 1"
+      attack_with_bare_hands:
+        text: Strike the goblin with your bare hands
+        target: cave_stream
+        description: A cave goblin blocks a narrow side tunnel, gripping a stone club in both hands.
+        result: You catch the goblin on the chin and take a blow from its club in return.
+        guard:
+          sword: "== none"
+          pickaxe: "== none"
+          goblin_health: "> 0"
+        set:
+          goblin_health: "-= 1"
+          health: "-= 1"
+      enter_side_tunnel:
+        text: Follow the red chips into the side tunnel
+        target: ruby_seam
+        description: The goblin lies defeated, its lone gold coin claimed. Chips of red crystal mark the way into the unguarded side tunnel.
+        guard:
+          goblin_health: "== 0"
+
+  ruby_seam:
+    title: Ruby Seam
+    text: The tunnel ends at a wall of pale rock streaked with red crystal. Old pick marks run along the seam.
+    events:
+      inspect_seam:
+        text: Examine the seam
+        target: ruby_seam
+        result: A deep red ruby sits wedged in the rock. You'll need a pickaxe to free it.
+        guard:
+          pickaxe: "!= held"
+          ruby: "== none"
+      mine_ruby:
+        text: Mine the ruby with your pickaxe
+        target: ruby_seam
+        description: A deep red ruby juts from the seam. A fine crack runs around its edge.
+        result: You work the tip of the pickaxe into the crack. The rock splits and the ruby drops into your hand.
+        guard:
+          pickaxe: "== held"
+          ruby: "== none"
+        set:
+          ruby: "= held"
+      return_to_stream:
+        text: Follow the tunnel back to the stream
+        target: cave_stream
+
+  sunken_grotto:
+    title: Sunken Grotto
+    text: A waterfall plunges into a black pool. A narrow ledge climbs beside the falls. Across the water, a steep passage leads up to the underground stream.
+    events:
+      take_pearl:
+        text: Take the freshwater pearl
+        target: sunken_grotto
+        description: In the shallows, a single white pearl gleams in the half shell of a freshwater mussel.
+        result: You reach into the cold water and slip the pearl into your pocket.
+        guard:
+          pearl: "== none"
+        set:
+          pearl: "= held"
+      climb_ledge:
+        text: Climb the narrow ledge beside the falls
+        target: deep_cave
+      skirt_pool:
+        text: Skirt the pool and climb up to the stream
+        target: cave_stream
+
+  cliff_top:
+    title: Top of the Cliffs
+    text: Far below, the campsite is a speck on the bare ground. The treetops of Eldoria stretch to the horizon. A weathered standing stone marks the start of a path along the cliff edge to the ruins of a watchtower.
+    events:
+      return_to_cliff_base:
+        text: Descend the treacherous cliff path
+        target: cliff_base
+        result: Loose shale slides under your boots. You scrape your hands on the rocks as you catch yourself and lose 1 health.
+        set:
+          health: "-= 1"
+
+      explore_cliff_top:
+        text: Walk over to the cliff-top ruins
+        target: cliff_top_ruins
+
+  cliff_top_ruins:
+    title: Cliff Top Ruins
+    text: Wind whistles through the broken walls of the watchtower courtyard. A small fire burns in the shelter of a low arch leading into the tower. Beyond the fallen parapet, the cliff drops sheer to the valley below.
+    events:
+      eat_rations:
+        text: Eat a day's rations by the fire (restore up to 2 health)
+        target: cliff_top_ruins
+        result: You shelter from the wind beside the fire and finish a day's rations. The warmth and food revive you.
+        guard:
+          rations: ">= 1"
+          health: "< 12"
+        set:
+          rations: "-= 1"
+          health: "+= 2"
+      enter_ruins:
+        text: Step through the arch into the ruins
+        target: ruins_interior
+      light_torch:
+        text: Light the pine branch in the fire
+        target: cliff_top_ruins
+        result: You hold the resinous end of the branch in the flames until it catches. Your torch burns steadily in the wind.
+        guard:
+          torch: "== unlit"
+        set:
+          torch: "= lit"
+      return_to_cliff_top:
+        text: Follow the path back to the standing stone
+        target: cliff_top
+
+  ruins_interior:
+    title: Inside the Watchtower
+    text: The thick stone walls of the old guardroom muffle the wind. A wooden trapdoor occupies the centre of the floor. Beside its iron ring, a silver feather is inlaid in the lock.
+    events:
+      return_to_courtyard:
+        text: Step back out into the courtyard
+        target: cliff_top_ruins
+      try_trapdoor:
+        text: Try to lift the wooden trapdoor
+        target: ruins_interior
+        description: Through an arrow slit you see a crow flying back and forth between the tower and the tallest tree in Eldoria.
+        result: You pull on the ring, but the trapdoor is locked. You'll need a silver key.
+        guard:
+          trapdoor: "== locked"
+          silver_key: "== none"
+      unlock_trapdoor:
+        text: Unlock the wooden trapdoor with the silver key
+        target: ruins_interior
+        description: The silver key in your pocket bears the same feather as the lock.
+        result: The key turns with a click. You heave the trapdoor open and a draught of cold air rises from below.
+        guard:
+          trapdoor: "== locked"
+          silver_key: "== held"
+        set:
+          trapdoor: "= open"
+      descend_to_cellar:
+        text: Descend the steps into the cellar
+        target: ruins_cellar
+        description: A flight of worn stone steps leads down through the open trapdoor.
+        guard:
+          trapdoor: "== open"
+
+  ruins_cellar:
+    title: Watchtower Cellar
+    text: Thin shafts of daylight fall between the floorboards overhead. Rusty hoops are all that remain of the barrels that once lined this cool stone cellar. Beside the steps, someone has scratched a tally of days into the wall.
+    events:
+      pickup_map:
+        text: Take the forest map
+        target: ruins_cellar
+        description: A rolled map of Eldoria is tucked into a crack beside the tally marks.
+        result: You unfold the map. Two trails are marked in red from the ancient tree, one to the Root Shrine and the other into the Thorn Tunnels.
+        guard:
+          forest_map: "== none"
+        set:
+          forest_map: "= held"
+      return_to_ruins:
+        text: Climb back through the open trapdoor
+        target: ruins_interior
+
+  deep_forest:
+    title: Deep Forest
+    text: An ancient tree towers above the canopy. A crow calls from a lookout platform high in its branches. At the roots, a dozen paths vanish into the white thorns. A weathered sign warns travellers not to venture further without a map.
+    events:
+      return_to_forest_edge:
+        text: Return to the forest edge
+        target: forest_entrance
+      climb_tree:
+        text: Climb the ancient tree
+        target: tree_top
+      find_root_shrine:
+        text: Follow the map to the Root Shrine
+        target: root_shrine
+        guard:
+          forest_map: "== held"
+      find_root_shrine_without_map:
+        text: Look for the Root Shrine
+        target: deep_forest
+        result: You follow a line of mossy stones until it vanishes into the undergrowth. Lost without a map, you follow the crow's calls back to the ancient tree where you started.
+        guard:
+          forest_map: "!= held"
+      try_thorn_arch:
+        text: Follow the map into the Thorn Tunnels
+        target: thorn_tunnels
+        guard:
+          forest_map: "== held"
+      try_thorn_arch_without_map:
+        text: Look for the Thorn Tunnels
+        target: deep_forest
+        result: You duck beneath an arch of white thorns and soon lose your way. The path doubles back and you emerge beside the very sign you started from.
+        guard:
+          forest_map: "!= held"
+
+  tree_top:
+    title: Top of the Tree
+    text: From the abandoned lookout platform you can see the ruined watchtower across the treetops. A crow's nest woven from twigs and strips of bark is wedged against the rail.
+    events:
+      pickup_silver_key:
+        text: Take the silver key from the crow's nest
+        target: tree_top
+        description: A silver key glints among the twigs, its handle shaped like a feather.
+        result: You ease the silver key out of the nest and slip it into your pocket.
+        guard:
+          silver_key: "== none"
+        set:
+          silver_key: "= held"
+      descend_tree:
+        text: Climb back down to the forest floor
+        target: deep_forest
+        result: Your boots slip on the smooth bark. You land hard among the roots and lose 1 health.
+        set:
+          health: "-= 1"
+
+  root_shrine:
+    title: The Root Shrine
+    text: Beneath a canopy of tangled roots stands a statue of Eira, goddess of the rivers. She faces a wall of bare rock. Tiny mountain peaks frame her left eye socket and thorn leaves frame her right. A narrow path slopes down towards the sound of running water.
+    events:
+      place_ruby:
+        text: Set the ruby in Eira's left eye
+        target: root_shrine
+        result: The ruby settles between the carved peaks. A point of red light appears on the rock wall.
+        guard:
+          ruby: "== held"
+        set:
+          ruby: "= placed"
+      place_emerald:
+        text: Set the emerald in Eira's right eye
+        target: root_shrine
+        result: The stone leaves curl around the emerald. A point of green light appears on the rock wall.
+        guard:
+          emerald: "== held"
+        set:
+          emerald: "= placed"
+      turn_statue:
+        text: Turn the goddess to face the valley
+        target: victory
+        description: Red and green light shine from Eira's eyes. With a low rumble, the stone plinth comes loose beneath your hands.
+        result: You turn the statue until Eira's gaze falls on the dry riverbed. The Heart-Spring surges into the old channel.
+        guard:
+          ruby: "== placed"
+          emerald: "== placed"
+      return_to_deep_forest:
+        text: Return to the deep forest
+        target: deep_forest
+      follow_path_to_spring:
+        text: Follow the path down to the spring
+        target: heart_spring
+      take_mossy_steps:
+        text: Descend the mossy steps into the mist
+        target: mist_hollow
+
+  heart_spring:
+    title: The Heart-Spring
+    text: |-
+      Water wells up beneath the ancient tree, only to drain away into a crack between the roots. The stone channel leading down to Ashwick is bone dry.
+      A line is cut into the lip of the pool. "Where the Lady looks, the water follows."
+    events:
+      take_spring_coin:
+        text: Take the gold coin
+        target: heart_spring
+        description: A gold coin glints between two roots in the shallows.
+        result: You lift the coin from the cold water. Eira's face is stamped on one side.
+        once: true
+        set:
+          gold: "+= 1"
+      return_to_root_shrine:
+        text: Return to the root shrine
+        target: root_shrine
+
+  victory:
+    title: Balance Restored
+    text: |-
+      Water runs through the roots of the forest and out across the Ashen Verge. In the fields below, the first furrows fill and the parched earth darkens.
+      From Ashwick comes a sound the valley has almost forgotten. The old mill wheel creaks, catches and begins to turn.
+    events: {}
+
+  death:
+    title: Death
+    text: You injuries and wounds prove fatal. Your adventure ends here.
+    events: {}

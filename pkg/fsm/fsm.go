@@ -16,7 +16,8 @@ type State struct {
 type Transition struct {
 	Target string
 	Guard  map[string]Predicate
-	Set    map[string]Assignment
+	NewGaurd
+	Set map[string]Assignment
 }
 
 // Current returns the current state of the FSM.

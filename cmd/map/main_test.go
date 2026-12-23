@@ -21,7 +21,9 @@ func TestWorldGroupsByDirectionAndKeepsLocalActions(t *testing.T) {
 	input := writeStory(t, `
 initial: hall
 memory:
-  strings: {weather: wet, key: missing}
+  strings:
+    weather: {initial: wet, values: [wet, dry]}
+    key: {initial: missing, values: [missing, held]}
 states:
   hall:
     events:
@@ -100,7 +102,8 @@ func TestMapPreservesFilesOnInvalidInput(t *testing.T) {
 	invalid := writeStory(t, `
 initial: hall
 memory:
-  strings: {key: missing}
+  strings:
+    key: {initial: missing, values: [missing, held]}
 states:
   hall:
     events:

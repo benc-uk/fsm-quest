@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-ADVENTURE ?= adventure-4.yaml
+ADVENTURE ?= adventure-5.yaml
 
 .PHONY: help test cli map web
 

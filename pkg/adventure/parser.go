@@ -17,7 +17,10 @@ type AdventureDefinition struct {
 }
 
 type memoryDefinition struct {
-	Strings  map[string]string `yaml:"strings"`
+	Strings map[string]struct {
+		Initial *string  `yaml:"initial"`
+		Values  []string `yaml:"values"`
+	}
 	Integers map[string]struct {
 		Initial *yamlInt `yaml:"initial"`
 		Min     *yamlInt `yaml:"min"`
@@ -49,12 +52,14 @@ type eventDefinition struct {
 	Target      string            `yaml:"target"`
 	Set         map[string]string `yaml:"set"`
 	Guard       map[string]string `yaml:"guard"`
+	Once        bool              `yaml:"once"`
 }
 
 type automaticDefinition struct {
 	Target string            `yaml:"target"`
 	Set    map[string]string `yaml:"set"`
 	Guard  map[string]string `yaml:"guard"`
+	Once   bool              `yaml:"once"`
 }
 
 func ParseYAML(filename string) (*AdventureDefinition, error) {

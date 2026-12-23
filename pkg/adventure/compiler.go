@@ -25,7 +25,7 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 	for key, value := range definition.Memory.Strings {
 		fsmDef.Memory[key] = fsm.Value{
 			Kind:   fsm.StringKind,
-			String: value,
+			String: *value.Initial,
 		}
 	}
 
@@ -75,6 +75,13 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 				return nil, nil, fmt.Errorf("state %s, event %s: %w", stateName, eventName, err)
 			}
 
+			if eventDef.Once {
+				err := parseOnceGuardKey(stateName, eventName, &compiledTransition, fsmDef.Memory)
+				if err != nil {
+					return nil, nil, fmt.Errorf("state %s, event %s: %w", stateName, eventName, err)
+				}
+			}
+
 			fsmTransitions[eventName] = compiledTransition
 		}
 
@@ -84,10 +91,21 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 	}
 
 	// Automatic transitions
-	for _, auto := range definition.Automatic {
+	for i, auto := range definition.Automatic {
+		if auto.Target == "" && len(auto.Set) == 0 {
+			return nil, nil, fmt.Errorf("automatic transition must have either a target or set")
+		}
+
 		compiledTransition, err := compileTransition(auto.Target, auto.Guard, auto.Set, fsmDef.Memory)
 		if err != nil {
 			return nil, nil, fmt.Errorf("automatic transition: %w", err)
+		}
+
+		if auto.Once {
+			err := parseOnceGuardKey("__auto__", fmt.Sprintf("%d", i), &compiledTransition, fsmDef.Memory)
+			if err != nil {
+				return nil, nil, fmt.Errorf("automatic transition: %w", err)
+			}
 		}
 
 		fsmDef.Automatic = append(fsmDef.Automatic, compiledTransition)
@@ -235,4 +253,35 @@ func parseOperand(raw string, kind fsm.ValueKind) (fsm.Value, error) {
 	default:
 		return fsm.Value{}, fmt.Errorf("unsupported memory kind")
 	}
+}
+
+// Handle the "once" property for the event, using special hidden guard keys & memory
+func parseOnceGuardKey(stateName, eventName string, tran *fsm.Transition, mem map[string]fsm.Value) error {
+	// Mark the transition as one-time by adding a guard that checks if it has already occurred
+	guardKey := "__once__" + stateName + "." + eventName
+	tran.Guard[guardKey] = fsm.Predicate{
+		Operator: fsm.Equal,
+		Operand:  fsm.Value{Kind: fsm.IntKind, Int: 0},
+	}
+
+	// Add an assignment to set the guard key after the transition occurs
+	tran.Set[guardKey] = fsm.Assignment{
+		Operation: fsm.Assign,
+		Operand:   fsm.Value{Kind: fsm.IntKind, Int: 1},
+	}
+
+	// Add the guard key to memory
+	if _, exists := mem[guardKey]; !exists {
+		mem[guardKey] = fsm.Value{
+			Kind: fsm.IntKind,
+			Int:  0,
+			Min:  0,
+			Max:  1,
+		}
+	} else {
+		// just report clashes as an error
+		return fmt.Errorf("memory key %q already exists", guardKey)
+	}
+
+	return nil
 }

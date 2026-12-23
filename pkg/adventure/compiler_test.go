@@ -6,8 +6,8 @@ func TestCompileGuardsAndAssignments(t *testing.T) {
 	def, err := ParseTestYAML(t, `initial: idle
 memory:
   strings:
-    mode: ""
-    status: idle
+    mode: {initial: "", values: ["", auto]}
+    status: {initial: idle, values: [idle, ready]}
   integers:
     count: {initial: 0, min: 0, max: 1}
 states:
@@ -61,7 +61,7 @@ states:
 
 func TestCompileRejectsInvalidMemory(t *testing.T) {
 	for name, memory := range map[string]string{
-		"duplicate name":  "strings: {n: none}, integers: {n: {initial: 1, min: 0, max: 2}}",
+		"duplicate name":  "strings: {n: {initial: none, values: [none, ready]}}, integers: {n: {initial: 1, min: 0, max: 2}}",
 		"reversed bounds": "integers: {n: {initial: 1, min: 2, max: 0}}",
 		"below minimum":   "integers: {n: {initial: -2, min: -1, max: 0}}",
 		"above maximum":   "integers: {n: {initial: 3, min: 0, max: 2}}",
