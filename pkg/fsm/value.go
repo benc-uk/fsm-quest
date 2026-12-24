@@ -1,6 +1,19 @@
 package fsm
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
+
+// Holds a value in the FSM memory, which can be either a string with allowed values or an integer with a range.
+type Value struct {
+	Kind   ValueKind // The kind of value (StringKind or IntKind)
+	String string    // If Kind is StringKind, this holds the current string value
+	Values []string  // Allowed values if Kind is StringKind
+	Int    int       // If Kind is IntKind, this holds the current integer value
+	Min    int       // Minimum allowed value if Kind is IntKind
+	Max    int       // Maximum allowed value if Kind is IntKind
+}
 
 type ValueKind int
 
@@ -9,17 +22,17 @@ const (
 	IntKind
 )
 
-type Value struct {
-	Kind   ValueKind
-	String string
-	Int    int
-	Min    int
-	Max    int
-}
-
 func (v Value) Validate() error {
 	switch v.Kind {
 	case StringKind:
+		if len(v.Values) == 0 {
+			return fmt.Errorf("no values provided for string kind")
+		}
+
+		if !slices.Contains(v.Values, v.String) {
+			return fmt.Errorf("initial value %q not in allowed values %v", v.String, v.Values)
+		}
+
 		return nil
 
 	case IntKind:

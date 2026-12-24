@@ -2,36 +2,32 @@ package fsm
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"testing"
 )
 
 func matchesString(value Value, want string) bool {
-	return value == (Value{Kind: StringKind, String: want})
-}
-
-func assignString(value string) Assignment {
-	return Assignment{Operation: Assign, Operand: Value{Kind: StringKind, String: value}}
+	return value.Kind == StringKind && value.String == want
 }
 
 func TestFSMTransitionAssignments(t *testing.T) {
 	machine, err := NewFSM(Definition{
 		Initial: "idle",
 		Memory: map[string]Value{
-			"profile": {Kind: StringKind, String: ""},
-			"status":  {Kind: StringKind, String: "idle"},
+			"profile": {Kind: StringKind, String: "", Values: []string{"", "night shift"}},
+			"status":  {Kind: StringKind, String: "idle", Values: []string{"idle", "ready", "stopped"}},
 		},
 		States: map[string]StateDefinition{
-			"idle": {Transitions: map[string]Transition{
+			"idle": {Transitions: map[string]TransitionDefinition{
 				"configure": {
 					Target: "idle",
-					Guard:  map[string]Predicate{},
-					Set:    map[string]Assignment{"profile": assignString("night shift"), "status": assignString("ready")},
+					Set:    map[string]string{"profile": "'night shift'", "status": "'ready'"},
 				},
 				"start": {Target: "running"},
 			}},
-			"running": {Transitions: map[string]Transition{
-				"stop": {Target: "idle", Set: map[string]Assignment{"status": assignString("stopped")}},
+			"running": {Transitions: map[string]TransitionDefinition{
+				"stop": {Target: "idle", Set: map[string]string{"status": "'stopped'"}},
 			}},
 		},
 	})
@@ -51,7 +47,7 @@ func TestFSMTransitionAssignments(t *testing.T) {
 		{"configure", false, "running", configured},
 		{"stop", true, "idle", map[string]string{"profile": "night shift", "status": "stopped"}},
 	} {
-		if got := machine.Execute(step.event); got != step.accepted {
+		if _, got := machine.Execute(step.event); got != step.accepted {
 			t.Fatalf("Execute(%q) = %t, want %t", step.event, got, step.accepted)
 		}
 		if got := machine.Current().Name; got != step.wantState {
@@ -67,18 +63,15 @@ func TestFSMIntegerAssignments(t *testing.T) {
 	count := Value{Kind: IntKind, Int: 0, Min: -2, Max: 10}
 	machine, err := NewFSM(Definition{
 		Initial: "idle",
-		Memory:  map[string]Value{"count": count},
+		Memory: map[string]Value{
+			"count": count,
+			"step":  {Kind: IntKind, Int: 5, Max: 5},
+		},
 		States: map[string]StateDefinition{
-			"idle": {Transitions: map[string]Transition{
-				"reset": {Target: "idle", Set: map[string]Assignment{
-					"count": {Operation: Assign, Operand: Value{Kind: IntKind, Int: 20}},
-				}},
-				"raise": {Target: "idle", Set: map[string]Assignment{
-					"count": {Operation: Add, Operand: Value{Kind: IntKind, Int: 5}},
-				}},
-				"lower": {Target: "idle", Set: map[string]Assignment{
-					"count": {Operation: Subtract, Operand: Value{Kind: IntKind, Int: 7}},
-				}},
+			"idle": {Transitions: map[string]TransitionDefinition{
+				"reset": {Target: "idle", Set: map[string]string{"count": "20"}},
+				"raise": {Target: "idle", Set: map[string]string{"count": "count + step"}},
+				"lower": {Target: "idle", Set: map[string]string{"count": "count - 7"}},
 			}},
 		},
 	})
@@ -97,13 +90,167 @@ func TestFSMIntegerAssignments(t *testing.T) {
 		{"lower", 3},
 		{"lower", -2},
 	} {
-		if !machine.Execute(step.event) {
+		if _, ok := machine.Execute(step.event); !ok {
 			t.Fatalf("rejected %q", step.event)
 		}
 		count.Int = step.want
-		if got := machine.memory["count"]; got != count {
+		if got := machine.memory["count"]; !reflect.DeepEqual(got, count) {
 			t.Fatalf("after %q: count = %+v, want %+v", step.event, got, count)
 		}
+	}
+}
+
+func TestFSMAssignmentsReadTheSameSnapshot(t *testing.T) {
+	machine, err := NewFSM(Definition{
+		Initial: "idle",
+		Memory: map[string]Value{
+			"left":  {Kind: IntKind, Int: 1, Max: 10},
+			"right": {Kind: IntKind, Int: 2, Max: 10},
+		},
+		States: map[string]StateDefinition{
+			"idle": {Transitions: map[string]TransitionDefinition{
+				"swap": {Target: "idle", Set: map[string]string{"left": "right", "right": "left"}},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := machine.Execute("swap"); !ok || machine.memory["left"].Int != 2 || machine.memory["right"].Int != 1 {
+		t.Fatalf("expected the two original values to swap, got %v", machine.memory)
+	}
+}
+
+func TestFSMStringAssignmentUsesDestinationDomain(t *testing.T) {
+	memory := map[string]Value{
+		"mode":    {Kind: StringKind, String: "idle", Values: []string{"idle", "ready"}},
+		"request": {Kind: StringKind, String: "paused", Values: []string{"paused", "ready"}},
+	}
+	machine, err := NewFSM(Definition{
+		Initial: "idle",
+		Memory:  memory,
+		States: map[string]StateDefinition{
+			"idle": {Transitions: map[string]TransitionDefinition{
+				"apply": {Target: "done", Set: map[string]string{"mode": "request", "request": "'ready'"}},
+				"retry": {Target: "idle", Set: map[string]string{"request": "'ready'"}},
+			}},
+			"done": {Transitions: map[string]TransitionDefinition{}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := machine.Execute("apply"); ok || machine.Current().Name != "idle" || !reflect.DeepEqual(machine.memory, memory) {
+		t.Fatalf("out-of-domain assignment changed state or memory: %s, %v", machine.Current().Name, machine.memory)
+	}
+	if _, ok := machine.Execute("retry"); !ok {
+		t.Fatal("could not set a valid request")
+	}
+	if _, ok := machine.Execute("apply"); !ok || !matchesString(machine.memory["mode"], "ready") {
+		t.Fatal("a value allowed by both domains should be accepted")
+	}
+}
+
+func TestFSMRollsBackFailedAutomaticAssignment(t *testing.T) {
+	memory := map[string]Value{
+		"count":   {Kind: IntKind, Int: 0, Max: 10},
+		"divisor": {Kind: IntKind, Int: 0, Max: 2},
+	}
+	machine, err := NewFSM(Definition{
+		Initial: "idle",
+		Memory:  memory,
+		States: map[string]StateDefinition{
+			"idle": {Transitions: map[string]TransitionDefinition{
+				"start": {
+					Target: "running",
+					Let:    map[string]string{"nextCount": "count + 1"},
+					Set:    map[string]string{"count": "nextCount"},
+				},
+				"enable": {Target: "idle", Set: map[string]string{"divisor": "2"}},
+			}},
+			"running": {Transitions: map[string]TransitionDefinition{}},
+			"done":    {Transitions: map[string]TransitionDefinition{}},
+		},
+		Automatic: []TransitionDefinition{
+			{GuardExpr: "count == 1", Target: "done", Set: map[string]string{"count": "count + 2"}},
+			{GuardExpr: "count == 3", Set: map[string]string{"count": "count % divisor"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if locals, ok := machine.Execute("start"); ok || locals != nil {
+		t.Fatalf("failed turn returned locals = %v, success = %t", locals, ok)
+	}
+	if machine.Current().Name != "idle" || !reflect.DeepEqual(machine.memory, memory) {
+		t.Fatalf("failed automatic did not roll back the turn: %s, %v", machine.Current().Name, machine.memory)
+	}
+	if _, ok := machine.Execute("enable"); !ok {
+		t.Fatal("could not set a nonzero divisor")
+	}
+	if locals, ok := machine.Execute("start"); !ok || locals["nextCount"] != 1 {
+		t.Fatalf("retry returned locals = %v, success = %t", locals, ok)
+	}
+	if _, ok := machine.Get("nextCount"); ok {
+		t.Fatal("transition local persisted in memory")
+	}
+	if machine.Current().Name != "done" || machine.memory["count"].Int != 1 {
+		t.Fatalf("expected both automatics in order: %s, %v", machine.Current().Name, machine.memory)
+	}
+}
+
+func TestAutomaticGuardErrorRollsBackTurn(t *testing.T) {
+	def := Definition{
+		Initial: "idle",
+		Memory: map[string]Value{
+			"count":  {Kind: IntKind, Max: 10},
+			"period": {Kind: IntKind, Max: 2},
+		},
+		States: map[string]StateDefinition{
+			"idle": {Transitions: map[string]TransitionDefinition{
+				"start": {Target: "running", Let: map[string]string{"step": "1"}, Set: map[string]string{"count": "step"}},
+			}},
+			"running": {Transitions: map[string]TransitionDefinition{}},
+		},
+		Automatic: []TransitionDefinition{
+			{Set: map[string]string{"count": "count + 1"}},
+			{GuardExpr: "count % period == 0", Target: "idle"},
+		},
+	}
+	machine, err := NewFSM(def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if locals, ok := machine.Execute("start"); ok || locals != nil || machine.Current().Name != "idle" || !reflect.DeepEqual(machine.memory, def.Memory) {
+		t.Fatalf("failed guard committed part of the turn: %s, %v, %v", machine.Current().Name, machine.memory, locals)
+	}
+}
+
+func TestRandomLocalAndAutomaticAssignment(t *testing.T) {
+	machine, err := NewFSM(Definition{
+		Initial: "idle",
+		Memory: map[string]Value{
+			"count": {Kind: IntKind, Min: -10, Max: 10},
+			"copy":  {Kind: IntKind, Min: -10, Max: 10},
+		},
+		States: map[string]StateDefinition{
+			"idle": {Transitions: map[string]TransitionDefinition{
+				"sample": {Target: "idle", Let: map[string]string{"roll": "d6()"}, Set: map[string]string{"count": "roll"}},
+				"bad":    {Target: "idle", Let: map[string]string{"roll": "rand(2, 1)"}, Set: map[string]string{"count": "-1"}},
+			}},
+		},
+		Automatic: []TransitionDefinition{{Set: map[string]string{"copy": "rand(count, count)"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	locals, ok := machine.Execute("sample")
+	roll, isInt := locals["roll"].(int)
+	if !ok || !isInt || roll < 1 || roll > 6 || machine.memory["count"].Int != roll || machine.memory["copy"].Int != roll {
+		t.Fatalf("expected one shared die result: locals %v, memory %v", locals, machine.memory)
+	}
+	if locals, ok := machine.Execute("bad"); ok || locals != nil || machine.memory["count"].Int != roll {
+		t.Fatal("an invalid random range must not commit the turn")
 	}
 }
 
@@ -121,25 +268,22 @@ func TestFSMGuardsRequireExactStringMatches(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			memory := map[string]Value{
-				"status": {Kind: StringKind, String: "idle"},
-				"mode":   {Kind: StringKind, String: tc.mode},
-				"fault":  {Kind: StringKind, String: tc.fault},
+				"status": {Kind: StringKind, String: "idle", Values: []string{"idle", "started"}},
+				"mode":   {Kind: StringKind, String: tc.mode, Values: []string{"auto", "Auto", "manual"}},
+				"fault":  {Kind: StringKind, String: tc.fault, Values: []string{"", "jammed"}},
 			}
 			machine, err := NewFSM(Definition{
 				Initial: "idle",
 				Memory:  memory,
 				States: map[string]StateDefinition{
-					"idle": {Transitions: map[string]Transition{
+					"idle": {Transitions: map[string]TransitionDefinition{
 						"start": {
-							Target: "running",
-							Guard: map[string]Predicate{
-								"mode":  {Operator: Equal, Operand: Value{Kind: StringKind, String: "auto"}},
-								"fault": {Operator: Equal, Operand: Value{Kind: StringKind, String: ""}},
-							},
-							Set: map[string]Assignment{"status": assignString("started")},
+							Target:    "running",
+							GuardExpr: "mode == 'auto' and fault == ''",
+							Set:       map[string]string{"status": "'started'"},
 						},
 					}},
-					"running": {Transitions: map[string]Transition{}},
+					"running": {Transitions: map[string]TransitionDefinition{}},
 				},
 			})
 			if err != nil {
@@ -148,14 +292,14 @@ func TestFSMGuardsRequireExactStringMatches(t *testing.T) {
 			if got := slices.Contains(machine.Events(), "start"); got != tc.enabled {
 				t.Errorf("start advertised = %t, want %t", got, tc.enabled)
 			}
-			if got := machine.Execute("start"); got != tc.enabled {
+			if _, got := machine.Execute("start"); got != tc.enabled {
 				t.Fatalf("start accepted = %t, want %t", got, tc.enabled)
 			}
 			if tc.enabled {
 				if machine.Current().Name != "running" || !matchesString(machine.memory["status"], "started") {
 					t.Fatal("accepted start did not update state and memory")
 				}
-			} else if machine.Current().Name != "idle" || !maps.Equal(machine.memory, memory) {
+			} else if machine.Current().Name != "idle" || !reflect.DeepEqual(machine.memory, memory) {
 				t.Fatalf("rejected start changed state or memory: %s, %v", machine.Current().Name, machine.memory)
 			}
 		})
@@ -163,124 +307,110 @@ func TestFSMGuardsRequireExactStringMatches(t *testing.T) {
 }
 
 func TestFSMIntegerGuards(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		operator Operator
-		operand  int
-		enabled  bool
-	}{
-		{"equal", Equal, 5, true},
-		{"not equal", NotEqual, 5, false},
-		{"strictly greater", GreaterThan, 5, false},
-		{"strictly less", LessThan, 5, false},
-		{"inclusive lower bound", GreaterOrEqual, 5, true},
-		{"inclusive upper bound", LessOrEqual, 5, true},
-		{"above threshold", GreaterThan, 4, true},
-		{"below threshold", LessThan, 6, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			machine, err := NewFSM(Definition{
-				Initial: "idle",
-				Memory:  map[string]Value{"count": {Kind: IntKind, Int: 5, Max: 10}},
-				States: map[string]StateDefinition{
-					"idle": {Transitions: map[string]Transition{
-						"wait": {Target: "idle", Guard: map[string]Predicate{
-							"count": {Operator: tc.operator, Operand: Value{Kind: IntKind, Int: tc.operand}},
-						}},
-					}},
-				},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := slices.Contains(machine.Events(), "wait"); got != tc.enabled {
-				t.Errorf("wait advertised = %t, want %t", got, tc.enabled)
-			}
-			if got := machine.Execute("wait"); got != tc.enabled {
-				t.Errorf("wait accepted = %t, want %t", got, tc.enabled)
-			}
-		})
-	}
-}
-
-func TestNewFSMRejectsInvalidGuards(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		key       string
-		predicate Predicate
-	}{
-		{"undeclared key", "fault", Predicate{Operator: Equal, Operand: Value{Kind: StringKind, String: ""}}},
-		{"wrong operand type", "mode", Predicate{Operator: Equal, Operand: Value{Kind: IntKind, Int: 1}}},
-		{"ordered string comparison", "mode", Predicate{Operator: GreaterThan, Operand: Value{Kind: StringKind, String: "auto"}}},
-		{"unknown operator", "mode", Predicate{Operator: Operator(99), Operand: Value{Kind: StringKind}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			machine, err := NewFSM(Definition{
-				Initial: "idle",
-				Memory:  map[string]Value{"mode": {Kind: StringKind, String: "auto"}},
-				States: map[string]StateDefinition{
-					"idle": {Transitions: map[string]Transition{
-						"wait": {Target: "idle", Guard: map[string]Predicate{tc.key: tc.predicate}},
-					}},
-				},
-			})
-			if err == nil || machine != nil {
-				t.Fatal("expected a nil machine and an error for an invalid guard")
-			}
-		})
-	}
-}
-
-func TestNewFSMRejectsUndeclaredAssignment(t *testing.T) {
 	machine, err := NewFSM(Definition{
 		Initial: "idle",
-		Memory:  map[string]Value{"mode": {Kind: StringKind, String: "manual"}},
+		Memory: map[string]Value{
+			"count":     {Kind: IntKind, Int: 0, Max: 3},
+			"threshold": {Kind: IntKind, Int: 1, Max: 3},
+		},
 		States: map[string]StateDefinition{
-			"idle": {Transitions: map[string]Transition{"start": {Target: "running"}}},
-			"running": {Transitions: map[string]Transition{
-				"reset": {
-					Target: "idle",
-					Guard:  map[string]Predicate{"mode": {Operator: Equal, Operand: Value{Kind: StringKind, String: "auto"}}},
-					Set:    map[string]Assignment{"mode": assignString("manual"), "status": assignString("idle")},
-				},
+			"idle": {Transitions: map[string]TransitionDefinition{
+				"advance":   {Target: "idle", Set: map[string]string{"count": "count + 1"}},
+				"below":     {Target: "idle", GuardExpr: "count < threshold"},
+				"equal":     {Target: "idle", GuardExpr: "count == threshold"},
+				"above":     {Target: "idle", GuardExpr: "count > threshold"},
+				"different": {Target: "idle", GuardExpr: "count != threshold"},
+				"atMost":    {Target: "idle", GuardExpr: "count <= threshold"},
+				"atLeast":   {Target: "idle", GuardExpr: "count >= threshold"},
 			}},
 		},
 	})
-	if err == nil || machine != nil {
-		t.Fatal("expected an undeclared assignment in a guarded transition to fail construction")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for count, want := range [][]string{
+		{"advance", "atMost", "below", "different"},
+		{"advance", "atLeast", "atMost", "equal"},
+		{"above", "advance", "atLeast", "different"},
+	} {
+		if count > 0 {
+			if _, ok := machine.Execute("advance"); !ok {
+				t.Fatal("advance was rejected")
+			}
+		}
+		got := machine.Events()
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("count %d: events = %v, want %v", count, got, want)
+		}
+		for _, event := range []string{"below", "equal", "above", "different", "atMost", "atLeast"} {
+			if _, ok := machine.Execute(event); ok != slices.Contains(want, event) {
+				t.Errorf("count %d: execution of %q disagrees with menu", count, event)
+			}
+		}
 	}
 }
 
-func TestNewFSMRejectsStringAssignmentToInteger(t *testing.T) {
-	machine, err := NewFSM(Definition{
-		Initial: "idle",
-		Memory:  map[string]Value{"count": {Kind: IntKind, Int: 1, Max: 2}},
-		States: map[string]StateDefinition{
-			"idle": {Transitions: map[string]Transition{
-				"reset": {Target: "idle", Set: map[string]Assignment{"count": assignString("0")}},
-			}},
-		},
-	})
-	if err == nil || machine != nil {
-		t.Fatal("string assignments must not silently write to an integer's string field")
+func TestNewFSMRejectsInvalidExpressions(t *testing.T) {
+	for name, trans := range map[string]TransitionDefinition{
+		"undeclared guard key":     {GuardExpr: "fault == ''"},
+		"wrong guard operand type": {GuardExpr: "mode == 1"},
+		"non-boolean guard":        {GuardExpr: "mode"},
+		"malformed guard":          {GuardExpr: "mode =="},
+		"random guard":             {GuardExpr: "rand(1, 6) > 1"},
+		"dice guard":               {GuardExpr: "d4() > 1"},
+		"time-dependent guard":     {GuardExpr: "now() == now()"},
+		"local shadows variable":   {Let: map[string]string{"count": "1"}},
+		"local shadows function":   {Let: map[string]string{"d6": "1"}},
+		"local shadows builtin":    {Let: map[string]string{"max": "1"}},
+		"sibling local":            {Let: map[string]string{"first": "1", "other": "first + 1"}},
+		"environment as output":    {Let: map[string]string{"snapshot": "$env"}},
+		"undeclared destination":   {GuardExpr: "mode == 'auto'", Set: map[string]string{"status": "'idle'"}},
+		"undeclared source":        {Set: map[string]string{"count": "count + missing"}},
+		"string to integer":        {Set: map[string]string{"count": "'0'"}},
+		"integer to string":        {Set: map[string]string{"mode": "count"}},
+		"malformed assignment":     {Set: map[string]string{"count": "count +"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			trans.Target = "idle"
+			def := Definition{
+				Initial: "idle",
+				Memory: map[string]Value{
+					"mode":  {Kind: StringKind, String: "manual", Values: []string{"manual", "auto"}},
+					"count": {Kind: IntKind, Int: 1, Max: 2},
+				},
+				States: map[string]StateDefinition{
+					"idle":    {Transitions: map[string]TransitionDefinition{"start": {Target: "running"}}},
+					"running": {Transitions: map[string]TransitionDefinition{"reset": trans}},
+				},
+			}
+			if machine, err := NewFSM(def); err == nil || machine != nil {
+				t.Error("expected an invalid event expression to prevent construction")
+			}
+
+			delete(def.States["running"].Transitions, "reset")
+			def.Automatic = []TransitionDefinition{trans}
+			if machine, err := NewFSM(def); err == nil || machine != nil {
+				t.Error("expected an invalid automatic expression to prevent construction")
+			}
+		})
 	}
 }
 
 func TestFSMIsolatesGuardsAssignmentsAndMemory(t *testing.T) {
-	set := map[string]Assignment{"mode": assignString("auto")}
-	guard := map[string]Predicate{
-		"mode": {Operator: NotEqual, Operand: Value{Kind: StringKind, String: "off"}},
-	}
+	set := map[string]string{"mode": "'auto'"}
+	modes := []string{"off", "auto", "manual"}
 	count := Value{Kind: IntKind, Int: 0, Min: -1, Max: 2}
 	def := Definition{
 		Initial: "idle",
-		Memory:  map[string]Value{"count": count, "mode": {Kind: StringKind, String: "off"}},
+		Memory:  map[string]Value{"count": count, "mode": {Kind: StringKind, String: "off", Values: modes}},
 		States: map[string]StateDefinition{
-			"idle": {Transitions: map[string]Transition{
+			"idle": {Transitions: map[string]TransitionDefinition{
 				"configure": {Target: "idle", Set: set},
-				"start":     {Target: "running", Guard: guard},
+				"start":     {Target: "running", GuardExpr: "mode != 'off'"},
 			}},
-			"running": {Transitions: map[string]Transition{}},
+			"running": {Transitions: map[string]TransitionDefinition{}},
 		},
 	}
 	first, err := NewFSM(def)
@@ -292,19 +422,35 @@ func TestFSMIsolatesGuardsAssignmentsAndMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	set["mode"] = assignString("manual")
-	guard["mode"] = Predicate{Operator: NotEqual, Operand: Value{Kind: StringKind, String: "auto"}}
+	modes[1] = "changed"
+	mode, ok := first.Get("mode")
+	if !ok || !slices.Equal(mode.Values, []string{"off", "auto", "manual"}) {
+		t.Fatalf("modifying the definition changed the allowed values: %v", mode.Values)
+	}
+	mode.Values[1] = "changed"
+	if got, _ := first.Get("mode"); got.Values[1] != "auto" {
+		t.Fatalf("modifying a returned value changed the allowed values: %v", got.Values)
+	}
+
+	set["mode"] = "'manual'"
+	def.States["idle"].Transitions["start"] = TransitionDefinition{Target: "running", GuardExpr: "mode != 'auto'"}
 	delete(def.Memory, "count")
-	if slices.Contains(first.Events(), "start") || first.Execute("start") {
+	if slices.Contains(first.Events(), "start") {
+		t.Fatal("start should not be advertised while the mode is off")
+	}
+	if _, ok := first.Execute("start"); ok {
 		t.Fatal("start should be disabled while the mode is off")
 	}
-	if !first.Execute("configure") || !matchesString(first.memory["mode"], "auto") {
+	if _, ok := first.Execute("configure"); !ok || !matchesString(first.memory["mode"], "auto") {
 		t.Fatal("mutating the caller's assignments changed the constructed machine")
 	}
-	if !slices.Contains(first.Events(), "start") || !first.Execute("start") {
+	if !slices.Contains(first.Events(), "start") {
+		t.Fatal("start should be advertised after configuration")
+	}
+	if _, ok := first.Execute("start"); !ok {
 		t.Fatal("replacing a guard in the caller's map changed the constructed machine")
 	}
-	if first.memory["count"] != count || second.memory["count"] != count {
+	if !reflect.DeepEqual(first.memory["count"], count) || !reflect.DeepEqual(second.memory["count"], count) {
 		t.Fatal("changing the definition or assigning a string changed the bounded integer")
 	}
 	if len(second.memory) != 2 || !matchesString(second.memory["mode"], "off") {

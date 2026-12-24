@@ -34,7 +34,9 @@ type choice struct {
 	Text        string
 	Description string
 	Result      string
-	Guard       map[string]string
+	GuardExpr   string
+	Once        bool
+	Let         map[string]string
 	Set         map[string]string
 }
 
@@ -67,7 +69,9 @@ func loadWorld(filename string) (world, error) {
 				Text:        event.Text,
 				Description: event.Description,
 				Result:      event.Result,
-				Guard:       event.Guard,
+				GuardExpr:   event.GuardExpr,
+				Once:        event.Once,
+				Let:         event.Let,
 				Set:         event.Set,
 			}
 			if event.Target == id {
@@ -83,7 +87,7 @@ func loadWorld(filename string) (world, error) {
 				Source:      id,
 				Target:      target,
 				Choices:     choices,
-				Conditional: !slices.ContainsFunc(choices, func(c choice) bool { return len(c.Guard) == 0 }),
+				Conditional: !slices.ContainsFunc(choices, func(c choice) bool { return c.GuardExpr == "" && !c.Once }),
 			})
 		}
 	}

@@ -155,15 +155,16 @@
         add(card, 'strong', choice.Text || choice.ID);
         add(card, 'code', choice.ID);
         if (choice.Description) add(card, 'p', choice.Description);
-        const guards = Object.entries(choice.Guard || {});
-        if (guards.length) {
-          add(card, 'small', guards.length > 1 ? 'Requires all' : 'Requires');
-          for (const [key, expression] of guards) {
-            add(card, 'code', key + ' ' + expression);
-          }
+        if (choice.Once) add(card, 'small', 'Once per playthrough');
+        if (choice.GuardExpr) {
+          add(card, 'small', 'Requires');
+          add(card, 'code', choice.GuardExpr);
+        }
+        for (const [key, value] of Object.entries(choice.Let || {})) {
+          add(card, 'code', 'Let ' + key + ' = ' + value);
         }
         for (const [key, value] of Object.entries(choice.Set || {})) {
-          add(card, 'code', 'Set ' + key + ' = ' + JSON.stringify(value));
+          add(card, 'code', 'Set ' + key + ' = ' + value);
         }
         if (choice.Result) add(card, 'p', 'Result: ' + choice.Result);
         if (target) add(card, 'button', 'To: ' + names.get(target)).onclick = () => select(target);

@@ -20,13 +20,15 @@ type memoryDefinition struct {
 	Strings map[string]struct {
 		Initial *string  `yaml:"initial"`
 		Values  []string `yaml:"values"`
-	}
+	} `yaml:"strings"`
+
 	Integers map[string]struct {
 		Initial *yamlInt `yaml:"initial"`
 		Min     *yamlInt `yaml:"min"`
 		Max     *yamlInt `yaml:"max"`
 	} `yaml:"integers"`
-	Labels map[string]string `yaml:"labels"`
+
+	Labels map[string]map[string]string `yaml:"labels"`
 }
 
 type yamlInt int
@@ -51,15 +53,16 @@ type eventDefinition struct {
 	Description string            `yaml:"description"`
 	Target      string            `yaml:"target"`
 	Set         map[string]string `yaml:"set"`
-	Guard       map[string]string `yaml:"guard"`
+	Let         map[string]string `yaml:"let"`
+	GuardExpr   string            `yaml:"guard_expr"`
 	Once        bool              `yaml:"once"`
 }
 
 type automaticDefinition struct {
-	Target string            `yaml:"target"`
-	Set    map[string]string `yaml:"set"`
-	Guard  map[string]string `yaml:"guard"`
-	Once   bool              `yaml:"once"`
+	Target    string            `yaml:"target"`
+	Set       map[string]string `yaml:"set"`
+	GuardExpr string            `yaml:"guard_expr"`
+	Once      bool              `yaml:"once"`
 }
 
 func ParseYAML(filename string) (*AdventureDefinition, error) {
@@ -67,26 +70,32 @@ func ParseYAML(filename string) (*AdventureDefinition, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	defer file.Close()
 
 	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
+
 	var def *AdventureDefinition
 	if err := decoder.Decode(&def); err != nil {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
+
 	if def == nil {
 		return nil, fmt.Errorf("%s: expected an adventure definition", filename)
 	}
+
 	for key, value := range def.Memory.Integers {
 		if value.Initial == nil || value.Min == nil || value.Max == nil {
 			return nil, fmt.Errorf("%s: memory.integers.%s requires initial, min and max", filename, key)
 		}
 	}
+
 	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", filename, err)
 		}
+
 		return nil, fmt.Errorf("%s: expected a single YAML document", filename)
 	}
 

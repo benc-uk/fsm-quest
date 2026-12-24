@@ -34,11 +34,9 @@ states:
       leave:
         text: Step outside
         target: outside
-        guard:
-          locked: "== false"
-          weather: "== clear"
+        guard_expr: "locked == 'false' and weather == 'clear'"
         set:
-          door: "= closed"
+          door: "'closed'"
   outside:
     title: Freedom
     text: You escaped.
@@ -63,14 +61,11 @@ states:
 	if leave.Text != "Step outside" || leave.Target != "outside" {
 		t.Fatalf("unexpected leave event: %+v", leave)
 	}
-	if got := leave.Guard["locked"]; got != "== false" {
-		t.Errorf("locked guard = %q, want == false", got)
+	if got, want := leave.GuardExpr, "locked == 'false' and weather == 'clear'"; got != want {
+		t.Errorf("guard expression = %q, want %q", got, want)
 	}
-	if got := leave.Guard["weather"]; got != "== clear" {
-		t.Errorf("weather guard = %q, want == clear", got)
-	}
-	if got := leave.Set["door"]; got != "= closed" {
-		t.Errorf("door assignment = %q, want = closed", got)
+	if got, want := leave.Set["door"], "'closed'"; got != want {
+		t.Errorf("door assignment = %q, want %q", got, want)
 	}
 	if events := def.States["outside"].Events; events == nil || len(events) != 0 {
 		t.Fatalf("expected an empty events map for outside, got %+v", def.States["outside"])
@@ -79,22 +74,21 @@ states:
 
 func TestParseYAMLRejectsInvalidDocuments(t *testing.T) {
 	for name, input := range map[string]string{
-		"malformed YAML":         "initial: [",
-		"null document":          "null",
-		"unknown field":          "initial: a\nstates: {a: {}}\nextra: 1",
-		"unknown event field":    "states: {a: {events: {leave: {destination: b}}}}",
-		"unknown bound":          "memory: {integers: {count: {initial: 0, min: 0, max: 1, limit: 2}}}",
-		"fractional value":       "memory: {integers: {count: {initial: 1.5, min: 0, max: 2}}}",
-		"missing initial":        "memory: {integers: {count: {min: 0, max: 1}}}",
-		"missing minimum":        "memory: {integers: {count: {initial: 0, max: 1}}}",
-		"missing maximum":        "memory: {integers: {count: {initial: 0, min: -1}}}",
-		"null bound":             "memory: {integers: {count: {initial: 0, min: null, max: 1}}}",
-		"list assignment":        "states: {a: {events: {wait: {target: a, set: {mode: [auto, manual]}}}}}",
-		"single-item guard list": "states: {a: {events: {wait: {target: a, guard: {mode: [auto]}}}}}",
-		"multiple guard values":  "states: {a: {events: {wait: {target: a, guard: {mode: [auto, manual]}}}}}",
-		"empty guard list":       "states: {a: {events: {wait: {target: a, guard: {mode: []}}}}}",
-		"nested guard":           "states: {a: {events: {wait: {target: a, guard: {mode: {is: auto}}}}}}",
-		"multiple documents":     "initial: a\nstates: {a: {}}\n---\ninitial: b",
+		"malformed YAML":        "initial: [",
+		"null document":         "null",
+		"unknown field":         "initial: a\nstates: {a: {}}\nextra: 1",
+		"unknown event field":   "states: {a: {events: {leave: {destination: b}}}}",
+		"unknown bound":         "memory: {integers: {count: {initial: 0, min: 0, max: 1, limit: 2}}}",
+		"fractional value":      "memory: {integers: {count: {initial: 1.5, min: 0, max: 2}}}",
+		"missing initial":       "memory: {integers: {count: {min: 0, max: 1}}}",
+		"missing minimum":       "memory: {integers: {count: {initial: 0, max: 1}}}",
+		"missing maximum":       "memory: {integers: {count: {initial: 0, min: -1}}}",
+		"null bound":            "memory: {integers: {count: {initial: 0, min: null, max: 1}}}",
+		"list assignment":       "states: {a: {events: {wait: {target: a, set: {mode: [auto, manual]}}}}}",
+		"guard expression list": `states: {a: {events: {wait: {target: a, guard_expr: ["count == 0"]}}}}`,
+		"guard expression map":  `states: {a: {events: {wait: {target: a, guard_expr: {count: "== 0"}}}}}`,
+		"automatic guard map":   `automatic: [{target: a, guard_expr: {count: "== 0"}}]`,
+		"multiple documents":    "initial: a\nstates: {a: {}}\n---\ninitial: b",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := ParseTestYAML(t, input); err == nil {

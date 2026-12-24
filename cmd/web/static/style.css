@@ -30,6 +30,61 @@ body {
   font-weight: bold;
 }
 
+#inventory {
+  margin: 1rem 0;
+  border: 1px solid #b29a7280;
+  border-radius: 4px;
+  background: #09191855;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#inventory summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  color: #f6dda6;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#inventory summary::-webkit-details-marker {
+  display: none;
+}
+
+#inventory summary::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-left: auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+#inventory[open] summary::after {
+  transform: rotate(225deg);
+}
+
+#inventory summary:hover {
+  background: #f5ecd81a;
+}
+
+#inventory .labels,
+#inventory p {
+  margin: 0;
+  padding: 0.8rem 1rem;
+}
+
+#inventory .labels:not(:has(dt)) {
+  display: none;
+}
+
+#inventory p {
+  font-style: italic;
+}
+
 .location {
   margin: 1.5rem 0;
   padding: clamp(1.4rem, 4vw, 2.25rem);
@@ -96,7 +151,8 @@ button:hover {
   transform: translateX(4px);
 }
 
-button:focus-visible {
+button:focus-visible,
+#inventory summary:focus-visible {
   outline: 3px solid #d4af37;
   outline-offset: 2px;
 }
@@ -106,18 +162,41 @@ button:disabled {
   cursor: not-allowed;
 }
 
-.restart {
+#game button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 100%;
+  text-align: left;
+}
+
+#game button img {
+  flex: none;
+}
+
+.game-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.game-controls button {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  margin-top: 2rem;
+  margin: 0;
   color: #eed4a2;
   background: transparent;
   border: 1px solid #b29a72;
   box-shadow: none;
 }
 
-.restart:hover {
+.game-controls .restart {
+  margin-left: auto;
+}
+
+.game-controls button:hover {
   background: #f5ecd81a;
   transform: none;
 }
@@ -146,10 +225,8 @@ button:disabled {
   margin: 0 auto 0.75rem;
 }
 
-#game:has(.ending) + .restart {
-  display: flex;
-  width: fit-content;
-  margin: 1.5rem auto;
+#game:has(.ending) + .game-controls {
+  margin: 1.5rem 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {

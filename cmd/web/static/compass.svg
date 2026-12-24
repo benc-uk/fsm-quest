@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-72 -72 144 144"
+     fill="none" stroke="#67411e" stroke-linejoin="round">
+  <defs>
+    <g id="point">
+      <path d="M0-56 10-10 0 0-10-10Z" fill="#ffe8ab"/>
+      <path d="M0-56 10-10 0 0Z" fill="currentColor"/>
+    </g>
+    <g id="rose">
+      <use href="#point"/>
+      <use href="#point" transform="rotate(90)"/>
+      <use href="#point" transform="rotate(180)"/>
+      <use href="#point" transform="rotate(270)"/>
+    </g>
+  </defs>
+  <circle r="46"/>
+  <circle r="42" stroke-width="4" stroke-dasharray="1 3.12"/>
+  <circle r="38"/>
+  <circle r="24" stroke-dasharray="2 2"/>
+  <use href="#rose" transform="rotate(45) scale(.67)" color="#a77837"/>
+  <use href="#rose" color="#5b3619"/>
+  <path d="M0-56 10-10 0 0Z" fill="#96371c"/>
+  <circle r="7" fill="#efcd82"/>
+  <circle r="3" fill="#673913"/>
+  <g fill="#583817" stroke="none" font-family="Georgia, serif" font-size="14" font-weight="bold" text-anchor="middle">
+    <text y="-58">N</text><text x="63" y="5">E</text>
+    <text y="68">S</text><text x="-63" y="5">W</text>
+  </g>
+</svg>

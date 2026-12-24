@@ -2,7 +2,8 @@ package adventure
 
 import (
 	"fmt"
-	"strconv"
+	"maps"
+	"slices"
 	"strings"
 
 	"fsm-quest/pkg/fsm"
@@ -16,20 +17,34 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 		Initial:   definition.Initial,
 		States:    map[string]fsm.StateDefinition{},
 		Memory:    map[string]fsm.Value{},
-		Automatic: []fsm.Transition{},
+		Automatic: []fsm.TransitionDefinition{},
 	}
 
 	store.set("title", definition.Title)
 
-	// Handle memory values from the adventure definition
+	// Handle string memory values from the adventure definition
 	for key, value := range definition.Memory.Strings {
+		if strings.Contains(key, ".") {
+			return nil, nil, fmt.Errorf("string memory key %q contains invalid character '.'", key)
+		}
+
+		if value.Initial == nil {
+			return nil, nil, fmt.Errorf("string memory key %q has no initial value", key)
+		}
+
 		fsmDef.Memory[key] = fsm.Value{
 			Kind:   fsm.StringKind,
 			String: *value.Initial,
+			Values: value.Values,
 		}
 	}
 
+	// Handle integer memory values from the adventure definition
 	for key, value := range definition.Memory.Integers {
+		if strings.Contains(key, ".") {
+			return nil, nil, fmt.Errorf("integer memory key %q contains invalid character '.'", key)
+		}
+
 		if _, exists := fsmDef.Memory[key]; exists {
 			return nil, nil, fmt.Errorf("memory key %q declared as both string and integer", key)
 		}
@@ -42,22 +57,31 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 		}
 	}
 
-	// Map memory labels used for display purposes into the string store
-	for key, label := range definition.Memory.Labels {
-		if _, exists := fsmDef.Memory[key]; !exists {
-			return nil, nil, fmt.Errorf("undefined memory key %q for label %q", key, label)
+	for group, labels := range definition.Memory.Labels {
+		if len(labels) == 0 {
+			return nil, nil, fmt.Errorf("label group %q has no labels", group)
 		}
-
-		if label == "" {
-			return nil, nil, fmt.Errorf("empty label for memory key %q", key)
+		seen := make(map[string]bool)
+		for key, label := range labels {
+			if _, exists := fsmDef.Memory[key]; !exists {
+				return nil, nil, fmt.Errorf("undefined memory key %q for label group %q", key, group)
+			}
+			if strings.TrimSpace(label) == "" {
+				return nil, nil, fmt.Errorf("empty label for memory key %q in group %q", key, group)
+			}
+			if seen[label] {
+				return nil, nil, fmt.Errorf("duplicate label %q in group %q", label, group)
+			}
+			seen[label] = true
 		}
-
-		store.memoryLabels[key] = label
+		store.memoryLabels[group] = maps.Clone(labels)
 	}
+
+	store.memoryKeys = slices.Collect(maps.Keys(fsmDef.Memory))
 
 	// Populate the FSM states and transitions based on the adventure definition
 	for stateName, state := range definition.States {
-		fsmTransitions := map[string]fsm.Transition{}
+		fsmTransitions := map[string]fsm.TransitionDefinition{}
 
 		// Extract narrative for the state
 		store.set(stateName+".title", state.Title)
@@ -70,10 +94,7 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 			store.set(stateName+".events."+eventName+".description", eventDef.Description)
 
 			// Compile the transition for the FSM
-			compiledTransition, err := compileTransition(eventDef.Target, eventDef.Guard, eventDef.Set, fsmDef.Memory)
-			if err != nil {
-				return nil, nil, fmt.Errorf("state %s, event %s: %w", stateName, eventName, err)
-			}
+			compiledTransition := makeTransition(eventDef.Target, eventDef.GuardExpr, eventDef.Set, eventDef.Let)
 
 			if eventDef.Once {
 				err := parseOnceGuardKey(stateName, eventName, &compiledTransition, fsmDef.Memory)
@@ -96,10 +117,7 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 			return nil, nil, fmt.Errorf("automatic transition must have either a target or set")
 		}
 
-		compiledTransition, err := compileTransition(auto.Target, auto.Guard, auto.Set, fsmDef.Memory)
-		if err != nil {
-			return nil, nil, fmt.Errorf("automatic transition: %w", err)
-		}
+		compiledTransition := makeTransition(auto.Target, auto.GuardExpr, auto.Set, nil)
 
 		if auto.Once {
 			err := parseOnceGuardKey("__auto__", fmt.Sprintf("%d", i), &compiledTransition, fsmDef.Memory)
@@ -119,156 +137,31 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 	return machine, store, nil
 }
 
-func compileTransition(target string, guardInput map[string]string, set map[string]string, memory map[string]fsm.Value) (fsm.Transition, error) {
-	guard := make(map[string]fsm.Predicate)
-	assignments := make(map[string]fsm.Assignment)
+func makeTransition(target string, guardInput string, setInput map[string]string, letInput map[string]string) fsm.TransitionDefinition {
+	setMap := make(map[string]string)
+	maps.Copy(setMap, setInput)
 
-	// Parse guards for the transition
-	for key, expression := range guardInput {
-		value, exists := memory[key]
-		if !exists {
-			return fsm.Transition{}, fmt.Errorf("undefined guard key %q", key)
-		}
-
-		predicate, err := parsePredicate(expression, value.Kind)
-		if err != nil {
-			return fsm.Transition{}, fmt.Errorf("guard %q: %w", key, err)
-		}
-
-		guard[key] = predicate
-	}
-
-	// Parse assignments for the transition
-	for key, assignmentDef := range set {
-		value, exists := memory[key]
-		if !exists {
-			return fsm.Transition{}, fmt.Errorf("undefined assignment key %q", key)
-		}
-
-		assignment, err := parseAssignment(assignmentDef, value.Kind)
-		if err != nil {
-			return fsm.Transition{}, fmt.Errorf("assignment %q: %w", key, err)
-		}
-
-		assignments[key] = assignment
-	}
-
-	return fsm.Transition{
-		Target: target,
-		Guard:  guard,
-		Set:    assignments,
-	}, nil
-}
-
-// parsePredicate parses a predicate string into an fsm.Predicate based on the expected value kind.
-func parsePredicate(predicateString string, kind fsm.ValueKind) (fsm.Predicate, error) {
-	// Split the predicate string into operator and operand
-	parts := strings.Fields(predicateString)
-	if len(parts) != 2 {
-		return fsm.Predicate{}, fmt.Errorf("invalid predicate format")
-	}
-
-	operatorStr, operandStr := parts[0], parts[1]
-
-	var operator fsm.Operator
-	switch operatorStr {
-	case "==":
-		operator = fsm.Equal
-	case "!=":
-		operator = fsm.NotEqual
-	case ">":
-		operator = fsm.GreaterThan
-	case "<":
-		operator = fsm.LessThan
-	case ">=":
-		operator = fsm.GreaterOrEqual
-	case "<=":
-		operator = fsm.LessOrEqual
-	default:
-		return fsm.Predicate{}, fmt.Errorf("unknown operator %q", operatorStr)
-	}
-
-	operand, err := parseOperand(operandStr, kind)
-	if err != nil {
-		return fsm.Predicate{}, err
-	}
-
-	return fsm.Predicate{
-		Operator: operator,
-		Operand:  operand,
-	}, nil
-}
-
-// parseAssignment parses an assignment string into an fsm.Assignment based on the expected value kind.
-func parseAssignment(assignmentString string, kind fsm.ValueKind) (fsm.Assignment, error) {
-	// Split the assignment string into operator and operand
-	parts := strings.Fields(assignmentString)
-	if len(parts) != 2 {
-		return fsm.Assignment{}, fmt.Errorf("invalid assignment format")
-	}
-
-	operatorStr, operandStr := parts[0], parts[1]
-
-	var operator fsm.Operation
-	switch operatorStr {
-	case "=":
-		operator = fsm.Assign
-	case "+=":
-		operator = fsm.Add
-	case "-=":
-		operator = fsm.Subtract
-	default:
-		return fsm.Assignment{}, fmt.Errorf("unknown operator %q", operatorStr)
-	}
-
-	operand, err := parseOperand(operandStr, kind)
-	if err != nil {
-		return fsm.Assignment{}, err
-	}
-
-	return fsm.Assignment{
-		Operation: operator,
-		Operand:   operand,
-	}, nil
-}
-
-func parseOperand(raw string, kind fsm.ValueKind) (fsm.Value, error) {
-	switch kind {
-	case fsm.StringKind:
-		// Convert empty string representations to actual empty string
-		if raw == "''" || raw == `""` {
-			raw = ""
-		}
-
-		return fsm.Value{Kind: fsm.StringKind, String: raw}, nil
-
-	case fsm.IntKind:
-		intVal, err := strconv.Atoi(raw)
-		if err != nil {
-			return fsm.Value{}, fmt.Errorf("invalid integer operand %q", raw)
-		}
-
-		return fsm.Value{Kind: fsm.IntKind, Int: intVal}, nil
-
-	default:
-		return fsm.Value{}, fmt.Errorf("unsupported memory kind")
+	return fsm.TransitionDefinition{
+		Target:    target,
+		GuardExpr: guardInput,
+		Set:       setMap,
+		Let:       letInput,
 	}
 }
 
 // Handle the "once" property for the event, using special hidden guard keys & memory
-func parseOnceGuardKey(stateName, eventName string, tran *fsm.Transition, mem map[string]fsm.Value) error {
+func parseOnceGuardKey(stateName, eventName string, tran *fsm.TransitionDefinition, mem map[string]fsm.Value) error {
 	// Mark the transition as one-time by adding a guard that checks if it has already occurred
 	guardKey := "__once__" + stateName + "." + eventName
-	tran.Guard[guardKey] = fsm.Predicate{
-		Operator: fsm.Equal,
-		Operand:  fsm.Value{Kind: fsm.IntKind, Int: 0},
+
+	// Build a guard expression for the "once" condition
+	if tran.GuardExpr == "" {
+		tran.GuardExpr = fmt.Sprintf("$env[%q] == 0", guardKey)
+	} else {
+		tran.GuardExpr = "(" + tran.GuardExpr + ") && " + fmt.Sprintf("$env[%q] == 0", guardKey)
 	}
 
-	// Add an assignment to set the guard key after the transition occurs
-	tran.Set[guardKey] = fsm.Assignment{
-		Operation: fsm.Assign,
-		Operand:   fsm.Value{Kind: fsm.IntKind, Int: 1},
-	}
+	tran.Set[guardKey] = "1"
 
 	// Add the guard key to memory
 	if _, exists := mem[guardKey]; !exists {

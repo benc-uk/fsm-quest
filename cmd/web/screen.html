@@ -1,49 +1,69 @@
 <h1>{{.Title}}</h1>
 
-{{with .Labels}}
+{{range $group, $labels := .Labels}}
+{{if eq $group "inventory"}}{{continue}}{{end}}
+<dl class="labels">
+  {{range $label, $value := $labels}}
+  <div>
+    <dt>{{$label}}:</dt>
+    <dd>{{if $value}}{{$value}}{{else}}&mdash;{{end}}</dd>
+  </div>
+  {{end}}
+</dl>
+{{end}}
+
+{{with .Labels.inventory}}
+<details id="inventory">
+  <summary>
+    <img src="/static/pack.svg" width="20" height="20" alt="" />
+    Inventory
+  </summary>
+  {{$hasItems := false}}
   <dl class="labels">
     {{range $label, $value := .}}
-      <div>
-        <dt>{{$label}}:</dt>
-        <dd>{{if $value}}{{$value}}{{else}}&mdash;{{end}}</dd>
-      </div>
+    {{if eq $value "none" "0"}}{{continue}}{{end}}
+    {{$hasItems = true}}
+    <div>
+      <dt>{{$label}}:</dt>
+      <dd>{{if $value}}{{$value}}{{else}}&mdash;{{end}}</dd>
+    </div>
     {{end}}
   </dl>
+  {{if not $hasItems}}<p>Your pack is empty.</p>{{end}}
+</details>
 {{end}}
 
 {{if .Notice}}
-  <p>{{.Notice}}</p>
+<p>{{.Notice}}</p>
+{{end}} {{if .Result}}
+<div class="result">{{.Result}}</div>
 {{end}}
-
-{{if .Result}}
-  <div class="result">
-    {{.Result}}
-  </div>
-{{end}}
-
 
 <div class="location">
   <p>{{.Text}}</p>
   {{range .Descriptions}}
-    <p>{{.}}</p>
+  <p>{{.}}</p>
   {{end}}
 </div>
 
-
 {{if .Terminal}}
-  <h2 class="ending">
-    <img src="/static/ending.svg" width="320" height="58" alt="" />
-    The End!
-  </h2>
+<h2 class="ending">
+  <img src="/static/ending.svg" width="320" height="58" alt="" />
+  The End!
+</h2>
 {{else}}
 
 <form hx-post="/choose" hx-target="#game">
   {{range .Choices}}
-    <button name="choice" value="{{.Event}}">
-      {{.Text}}
-    </button>
+  <button name="choice" value="{{.Event}}">
+    {{if .IsMovement}}
+    <img src="/static/footprints.svg" width="22" height="22" alt="Move:" />
+    {{else}}
+    <img src="/static/hand.svg" width="22" height="22" alt="Action:" />
+    {{end}}
+    {{.Text}}
+  </button>
   {{end}}
 </form>
 
 {{end}}
-

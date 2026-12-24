@@ -27,10 +27,17 @@ reports trace that idea through working examples, diagrams and measurements.
 | [Phase 2: Memory, guards and assignments](docs/phase-2.md) | Can a decision in one place change what happens elsewhere without duplicating locations? | 6 | 11 |
 | [Phase 3: Interacting puzzles and two interfaces](docs/phase-3.md) | Can the same model support crafting, persistent changes and two clients? Does that make for interesting decisions? | 14 | 1,260 |
 | [Phase 4: A typed EFSM and a compiler](docs/phase-4.md) | Can the machine handle quantities and automatic consequences while staying finite, deterministic and independent of the game? | 25 | 4,406,656 |
+| [Phase 5: An expression-driven EFSM](docs/phase-5.md) | Can one rule read several variables, sample a value once and explain the outcome without adding game logic to Go? | 25 | 9,207,083 |
 
-**Phase 4 is complete.** The [report](docs/phase-4.md) explains how
-expressions become typed operations, what happens between a choice and
-the next screen, and where the literal-only model starts to cost us.
+**Phase 5 is complete.** The same 25 control states now describe more
+than twice as many reachable configurations, with six fewer authored
+choices. The [report](docs/phase-5.md) explains how we counted every
+possible roll, why the machine is still finite and why replaying the
+same choices no longer guarantees the same result.
+
+Run `make cli` to try [The Forgotten Kingdom V](data/adventure-5.yaml),
+or `go run ./cmd/web` and open [localhost:8080](http://localhost:8080).
+Use the Go toolchain in [go.mod](go.mod).
 
 ## From FSM to EFSM
 
@@ -51,18 +58,22 @@ An EFSM lets us write the location once. It separates the **control state**
 from **memory**. Together they form a **configuration**.
 
 ```text
- FSM: (state, event)                 -> state
-EFSM: (control state, memory, event) -> (control state, memory)
+       Plain FSM: (state, event)                 -> state
+    Phase 4 EFSM: (state, memory, event)         -> (state, memory)
+    Phase 5 EFSM: (state, memory, event, draws)  -> (state, memory, event locals)
 ```
 
-Both models are deterministic and partial: for a given configuration and
-event there is at most one outcome, and the event may be unavailable.
+All three can reject an event. In Phase 5, guards still decide availability
+without rolling anything. A successful event can have several possible
+outcomes. The draws are made inside the machine, not supplied by the player.
+Locals describe this turn; only the new state and memory persist.
 
 ### A transition that changes the future without changing location
 
 Here's the key pickup from the [Phase 2 experiment](docs/phase-2.md),
 expressed in today's syntax. The source state is `cave` and so is the
-target. The author declares `has_key: "false"` under `memory.strings`.
+target. The author declares `key: {initial: none, values: [none, held]}`
+under `memory.strings`.
 
 ```yaml
 pick_up_key:
@@ -70,10 +81,9 @@ pick_up_key:
   text: Pick up the mysterious key
   result: You pick up the rusty key.
   target: cave
-  guard:
-    has_key: "== false"
+  guard_expr: "key == 'none'"
   set:
-    has_key: "= true"
+    key: "'held'"
 ```
 
 The **guard** determines when the event is enabled. The **assignment**
@@ -86,8 +96,8 @@ guards make exactly one available:
 
 | Memory | Enabled event | Next state |
 |---|---|---|
-| `has_key = "false"` | `try_gate` | `castle` |
-| `has_key = "true"` | `open_gate` | `victory` |
+| `key = "none"` | `try_gate` | `castle` |
+| `key = "held"` | `open_gate` | `victory` |
 
 Trying the locked gate is a **successful transition**. The story describes
 a failed attempt. Asking the machine to execute `open_gate` without the
@@ -96,13 +106,12 @@ the rules out of the interface.
 
 ### Is it still finite?
 
-Yes. A string can only take its initial value or a value assigned by a
-transition in the definition. Transitions cannot create new keys. Each
-integer has a finite domain between its declared minimum and maximum.
-The machine can't store arbitrary player input.
+Yes. Every persistent string has an explicit list of allowed values.
+Every integer has inclusive bounds. A transition cannot create a key,
+change its type or store a result outside its declared domain.
 
-We could therefore expand each reachable configuration into a state of a
-plain FSM. In Phase 2, five locations or endings are reachable both with
+We can expand each reachable configuration into a node of a finite graph.
+In Phase 2, five locations or endings are reachable both with
 and without the key. Victory requires it. That's `5 × 2 + 1 = 11` states
 in the expanded machine, described by just six control states in the EFSM.
 
@@ -120,26 +129,31 @@ player sees go into a separate catalogue.
 flowchart TD
     YAML["Adventure YAML"] --> Parser["Parser"]
     Parser --> Compiler["Adventure compiler"]
-    Compiler -->|"Typed memory, events and automatic rules"| FSM["Extended finite state machine"]
+    Compiler -->|"Memory and transition definitions"| Constructor["NewFSM: validate and compile Expr"]
+    Constructor --> FSM["Extended finite state machine"]
     Compiler -->|"Scene text, descriptions, labels and results"| Store["String store"]
-    FSM -->|"State, enabled event IDs and selected values"| Game["Shared turn logic"]
+    FSM -->|"State, enabled event IDs, named values and event locals"| Game["Shared turn logic"]
     Store -->|"Story text and display labels"| Game
-    Game -->|"Screen"| CLI["Terminal UI"]
-    Game -->|"Screen"| Web["Go templates + HTMX"]
+    Game -->|"View"| CLI["Terminal UI"]
+    Game -->|"View"| Web["Go templates + HTMX"]
     CLI -->|"Choice selected by number"| Game
     Web -->|"Choice submitted by event ID"| Game
     Game -->|"Event ID"| FSM
 ```
 
-- **[pkg/fsm](pkg/fsm/fsm.go) owns the graph and memory.** It validates
-  every target at construction. `Events()` and `Execute()` use the same
-  guard check, so every advertised event is executable from the configuration
-  that advertised it. The package knows nothing about YAML, prose or games.
+- **[pkg/fsm](pkg/fsm/fsm.go) owns the graph, expressions and memory.**
+  `Events()` and `Execute()` use the same guard check. An enabled event
+  can still fail during evaluation, for example if it computes a string
+  outside the destination's domain. The entire turn then rolls back.
+  The package knows nothing about YAML, prose or games.
 - **[pkg/adventure](pkg/adventure/game.go) connects rules to narrative.**
-  `BuildScreen` sorts the enabled event IDs once per turn and pairs them
-  with descriptions and labels from the [string store](pkg/adventure/string_store.go).
+  `BuildView` lists moves before local actions, ordered by event ID within
+  each group. The web app uses footprints for moves and a hand for actions.
+  The CLI numbers the same list. Descriptions and labels come from the
+  [string store](pkg/adventure/string_store.go).
   `ExecuteChoice` sends the selected event to the machine. On success it
-  looks up the result using the **source** state, even if the player moved.
+  looks up the result using the **source** state and renders it with the
+  event's locals and **final** memory, even after an automatic redirect.
 - **[cmd/cli](cmd/cli/main.go) and [cmd/web](cmd/web/main.go) present the
   same turn.** One maps a menu number to an event ID. The other submits
   the ID from a button. Neither decides whether the event is legal.
@@ -148,68 +162,76 @@ The [machine tests](pkg/fsm/fsm_test.go) exercise an unrelated workflow
 with states such as `idle`, `running` and `paused`. They don't need an
 adventure definition, a parser or a client.
 
-## Phase 4: What happens in one step?
+## Phase 5: What happens in one step?
 
-In [Phase 3](docs/phase-3.md), a string could describe an injury, but
-assigning `injured` to someone already `critical` could heal them. A
-bounded integer lets the author express a relative change once.
-
-Here are two excerpts from the [Phase 4 definition](data/adventure-4.yaml):
+In [Phase 4](docs/phase-4.md) an assignment could add a fixed amount
+but couldn't read another variable. Here's a complete Phase 5 example.
+Save it under [data/](data/) and run `make cli ADVENTURE=my-adventure.yaml`.
 
 ```yaml
+title: A short rest
+initial: camp
 memory:
   strings:
-    pickaxe: ""
+    fire: {initial: lit, values: [lit, out]}
   integers:
-    health: {initial: 12, min: 0, max: 12}
-    rations: {initial: 0, min: 0, max: 100}
+    health: {initial: 10, min: 0, max: 12}
+    rations: {initial: 1, min: 0, max: 3}
   labels:
-    health: Health
-    rations: Rations
+    stats: {health: Health}
+    inventory: {rations: Rations}
+states:
+  camp:
+    title: Camp
+    text: The fire is {fire}.
+    events:
+      eat:
+        text: Eat a ration
+        target: camp
+        guard_expr: "fire == 'lit' and rations > 0 and health < 12"
+        let:
+          recovery: "min(rand(1, 3), 12 - health)"
+        set:
+          health: "health + recovery"
+          rations: "rations - 1"
+        result: "You recover {recovery} health. You now have {health}."
+  done:
+    title: Time to leave
+    text: The fire is {fire}.
+    events: {}
+automatic:
+  - guard_expr: "rations == 0"
+    set: {fire: "'out'"}
+    target: done
 ```
 
-```yaml
-eat_rations:
-  text: Eat a day's rations by the campfire (restore up to 2 health)
-  target: campsite
-  guard:
-    rations: ">= 1"
-    health: "< 12"
-  set:
-    rations: "-= 1"
-    health: "+= 2"
-```
+1. The guard reads current memory. Showing the choice doesn't consume a roll.
+2. `let` evaluates `recovery` once. At 10 health, rolls of 2 and 3 both
+   give 2 points. This is the actual gain, not the raw roll.
+3. Both `set` expressions read the same old memory and the computed local.
+   They take effect together.
+4. The automatic rule sees zero rations, puts out the fire and redirects
+   to `done`. The result still comes from `camp.eat`. It reports the gain
+   and the final health without rolling again.
 
-The compiler resolves the keys and converts each expression into a
-[predicate](pkg/fsm/predicate.go) or [assignment](pkg/fsm/assignment.go).
-The machine evaluates the guards against current memory. At 11 health,
-eating consumes one ration and restores one point. At 12 the event isn't
-available. Bounds constrain the result; guards determine eligibility.
-
-After a successful event the machine makes one ordered pass over global
-`automatic` rules. This lets a single rule handle zero health regardless
-of which action caused it. The clients see the final configuration, with
-`memory.labels` deciding which values to show. The machine knows neither
-what health means nor that anyone is looking at it.
-
-The experiment also exposed two limits. Each weapon and opponent needs
-its own fixed-damage case, and the outcome of each exchange is predictable.
-Variable references and bounded random inputs are [open design questions](docs/phase-4.md#9-the-next-limit-is-the-operand),
-not features of this release.
+The [Phase 5 report](docs/phase-5.md) applies the same idea to combat.
+Six weapon-specific events became two, one per opponent.
 
 ## Run the experiments
 
 From the repository root, use the [Go](https://go.dev/) toolchain specified
-in [go.mod](go.mod). Run `make cli` or `go run ./cmd/cli adventure-4.yaml`.
-Try `3 1 1 3` to see a self-transition change the menu and persist across
-a revisit. The [Phase 4 report](docs/phase-4.md#8-reproduce-the-findings-spoilers)
+in [go.mod](go.mod). Run `make cli` or `go run ./cmd/cli adventure-5.yaml`.
+Try `3 3 1 3` to see a self-transition change the menu and persist across
+a revisit. The [Phase 5 report](docs/phase-5.md#verified-routes-spoilers)
 includes verified routes to both endings.
 
 For historical experiments, use the corresponding source snapshot:
 [v0.1.0](https://github.com/benc-uk/fsm-quest/tree/v0.1.0),
-[v0.2.0](https://github.com/benc-uk/fsm-quest/tree/v0.2.0) or
-[v0.3.0](https://github.com/benc-uk/fsm-quest/tree/v0.3.0). The earlier
-flat memory and list guards are not the Phase 4 format.
+[v0.2.0](https://github.com/benc-uk/fsm-quest/tree/v0.2.0),
+[v0.3.0](https://github.com/benc-uk/fsm-quest/tree/v0.3.0) or
+[v0.4.0](https://github.com/benc-uk/fsm-quest/tree/v0.4.0).
+Phase 5 changes the YAML format and the Go API; older definitions are
+not compatible.
 
 The CLI takes a filename relative to [data/](data/) and numbers choices
 from 1. To experiment with your own definition, copy an example there and
@@ -221,27 +243,49 @@ run `go run ./cmd/cli my-adventure.yaml`.
 - `initial` and every event's `target` must name a defined state.
   A state with `events: {}` is terminal. A state with transitions but
   none enabled is a deadlock, not an ending.
-- Declare each key once under `memory.strings` or `memory.integers`.
-  Integers require `min <= initial <= max`. Label only the values you
-  want players to see, using distinct, non-empty names.
-- Each expression has an operator and one literal token separated by
-  whitespace. Both types support `==`, `!=` and assignment `=`. Integers
-  also support `<`, `<=`, `>`, `>=`, `+=` and `-=`. Use `"== ''"` for an
-  empty string. All guard keys must match. An omitted guard always passes.
+- Declare each key once under `memory.strings` or `memory.integers`. Use
+  simple identifiers without dots. A string's `initial` must appear in
+  its `values`. Integers require `min <= initial <= max`. Labels are
+  grouped by name; use non-empty groups and non-blank, unique display
+  names within each group.
+- Both clients hide `memory.labels.inventory` entries whose
+  value is `none` or `0`. Zero-valued `stats` such as gold stay visible.
+  In the web app, expand **Inventory** to see your items. It stays open
+  across turns without hiding your stats.
+- `guard_expr` is one boolean [Expr](https://expr-lang.org/docs/language-definition)
+  expression. Omit it to enable a choice unconditionally. `set` maps
+  declared destinations to expressions, not assignment statements.
+  Quote string literals inside the YAML string, e.g. `torch: "'lit'"`.
+- Machine expressions allow `min`, `max`, `abs`, `hasPrefix` and `hasSuffix`.
+  Only `let` and `set` also have inclusive `rand(low, high)` and `d4()`,
+  `d6()`, `d8()`, `d10()`, `d12()`, `d20()` and `d100()`. Don't use
+  these function names for variables.
+- Event `let` expressions read pre-turn memory, not other locals. Use
+  a local when several assignments or the result need the same draw.
+  Integer writes clamp to bounds. Strings outside their domain fail.
 - `automatic` is an ordered list of rules with a target, assignments or
-  both. Each sees changes from earlier rules. They never appear as choices.
+  both. Each sees earlier writes. There is one pass after the event, no
+  automatic locals, and the last matching target wins. Use `once: true`
+  on an event or automatic rule to allow only one successful use per game.
 - State `text` appears on every visit. Event `text` labels a choice,
   `description` appears while it is enabled and `result` appears once
-  after it executes.
+  after it executes. These fields support `{expression}` over authored
+  memory. Only `result` also sees event locals. Titles are literal.
 
 </details>
+
+**Integer assignments.** When a `set` expression targets an
+integer, Expr truncates fractional results toward zero before the FSM checks
+the bounds. For example, `set: {count: "1.7"}` assigns `1`, not `2`, and
+`-1.7` becomes `-1`. This applies to events and automatic rules. The `initial`,
+`min` and `max` declarations still require integers.
 
 ### Explore the world map
 
 ```sh
-make map                                    # Phase 4 -> map.html
+make map                                    # Phase 5 -> map.html
 make map ADVENTURE=my-adventure.yaml
-go run ./cmd/map -o my-map.html data/adventure-4.yaml
+go run ./cmd/map -o my-map.html data/adventure-5.yaml
 ```
 
 Open the generated HTML file directly in a browser. No server is needed,
@@ -260,15 +304,29 @@ and effects.
 - Green marks the start and gold marks endings. A numbered badge counts
   actions that stay in the same scene.
 - Each arrow groups choices from one scene to another in that direction.
-  A number on the arrow means multiple choices share the route. A dashed
-  arrow means every choice along it has a guard.
+  A number on the arrow means multiple choices share the route. An arrow
+  is dashed only when every choice along it has a `guard_expr` or `once`
+  restriction. The details panel shows guards, locals and assignments.
 
 ### Compare the clients
 
 Run `make web` for development with Air, or `go run ./cmd/web` without
 live reload. Open [localhost:8080](http://localhost:8080). The web server
-always loads Phase 4 and uses HTMX 4 from a CDN. All tabs share one
-machine. **Play again** or a server restart resets it for everyone.
+loads [the Phase 5 adventure](data/adventure-5.yaml) and uses HTMX 4 from
+a CDN. Each browser profile gets its own playthrough, identified by a random
+HTTP-only session cookie. Refreshing or opening another tab in the same
+profile continues that game. **Play again** asks for confirmation before
+resetting only that playthrough.
+
+Progress and the map stay in server memory. Sessions expire after two hours
+of inactivity. Clearing the cookie starts a fresh game, and restarting the
+server clears all sessions. No account or database is required.
+
+**Map** opens a parchment map of this playthrough. It marks your current
+location and shows only the places you've visited and the paths you've
+taken. Arrows show the direction travelled, not which moves are available
+now. Unlike the full map above, it never sends the browser undiscovered
+locations, shortcuts or rules. **Play again** clears the map too.
 
 ### Verify the implementation
 
@@ -279,5 +337,7 @@ break the suite. Check story changes through manual playthroughs.
 go test ./pkg/fsm        # Graph validation, transitions, guards and memory
 go test ./pkg/adventure  # Parsing, compilation and shared turn logic
 go test -v ./...         # All tests (also: make test)
+go test -race ./...
 go vet ./...
+go build ./...
 ```

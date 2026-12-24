@@ -11,13 +11,13 @@ func TestFSMTransitions(t *testing.T) {
 	machine, err := fsm.NewFSM(fsm.Definition{
 		Initial: "idle",
 		States: map[string]fsm.StateDefinition{
-			"idle": {Transitions: map[string]fsm.Transition{"start": {Target: "running"}}},
-			"running": {Transitions: map[string]fsm.Transition{
+			"idle": {Transitions: map[string]fsm.TransitionDefinition{"start": {Target: "running"}}},
+			"running": {Transitions: map[string]fsm.TransitionDefinition{
 				"pause":  {Target: "paused"},
 				"finish": {Target: "done"},
 			}},
-			"paused": {Transitions: map[string]fsm.Transition{"resume": {Target: "running"}}},
-			"done":   {Transitions: map[string]fsm.Transition{}},
+			"paused": {Transitions: map[string]fsm.TransitionDefinition{"resume": {Target: "running"}}},
+			"done":   {Transitions: map[string]fsm.TransitionDefinition{}},
 		},
 	})
 	if err != nil {
@@ -38,7 +38,7 @@ func TestFSMTransitions(t *testing.T) {
 		{"resume", "running", []string{"finish", "pause"}},
 		{"finish", "done", nil},
 	} {
-		if !machine.Execute(step.event) {
+		if _, ok := machine.Execute(step.event); !ok {
 			t.Fatalf("state %q rejected %q", machine.Current().Name, step.event)
 		}
 		state := machine.Current()
@@ -55,7 +55,7 @@ func TestFSMTransitions(t *testing.T) {
 		}
 	}
 
-	if machine.Execute("start") || machine.Current().Name != "done" {
+	if _, ok := machine.Execute("start"); ok || machine.Current().Name != "done" {
 		t.Fatal("terminal state should reject further events and remain done")
 	}
 }
@@ -64,7 +64,7 @@ func TestNewFSMAcceptsTerminalInitialState(t *testing.T) {
 	machine, err := fsm.NewFSM(fsm.Definition{
 		Initial: "done",
 		States: map[string]fsm.StateDefinition{
-			"done": {Transitions: map[string]fsm.Transition{}},
+			"done": {Transitions: map[string]fsm.TransitionDefinition{}},
 		},
 	})
 	if err != nil {
@@ -79,7 +79,7 @@ func TestNewFSMAcceptsTerminalInitialState(t *testing.T) {
 }
 
 func TestNewFSMRejectsInvalidDefinitions(t *testing.T) {
-	terminal := fsm.StateDefinition{Transitions: map[string]fsm.Transition{}}
+	terminal := fsm.StateDefinition{Transitions: map[string]fsm.TransitionDefinition{}}
 	for _, tc := range []struct {
 		name    string
 		initial string
@@ -90,7 +90,7 @@ func TestNewFSMRejectsInvalidDefinitions(t *testing.T) {
 			name:    "empty state name",
 			initial: "idle",
 			states: map[string]fsm.StateDefinition{
-				"idle": {Transitions: map[string]fsm.Transition{"wait": {Target: "idle"}}},
+				"idle": {Transitions: map[string]fsm.TransitionDefinition{"wait": {Target: "idle"}}},
 				"":     terminal,
 			},
 			wantErr: "state name cannot be empty",
@@ -99,7 +99,7 @@ func TestNewFSMRejectsInvalidDefinitions(t *testing.T) {
 			name:    "nil transitions",
 			initial: "idle",
 			states: map[string]fsm.StateDefinition{
-				"idle": {Transitions: map[string]fsm.Transition{"finish": {Target: "done"}}},
+				"idle": {Transitions: map[string]fsm.TransitionDefinition{"finish": {Target: "done"}}},
 				"done": {Transitions: nil},
 			},
 			wantErr: "transitions map cannot be nil",
@@ -120,8 +120,8 @@ func TestNewFSMRejectsInvalidDefinitions(t *testing.T) {
 			name:    "undefined destination from a non-initial state",
 			initial: "idle",
 			states: map[string]fsm.StateDefinition{
-				"idle": {Transitions: map[string]fsm.Transition{"start": {Target: "running"}}},
-				"running": {Transitions: map[string]fsm.Transition{
+				"idle": {Transitions: map[string]fsm.TransitionDefinition{"start": {Target: "running"}}},
+				"running": {Transitions: map[string]fsm.TransitionDefinition{
 					"stop": {Target: "idle"},
 					"skip": {Target: "missing"},
 				}},
@@ -145,8 +145,8 @@ func startStopDefinition() fsm.Definition {
 	return fsm.Definition{
 		Initial: "idle",
 		States: map[string]fsm.StateDefinition{
-			"idle":    {Transitions: map[string]fsm.Transition{"start": {Target: "running"}}},
-			"running": {Transitions: map[string]fsm.Transition{"stop": {Target: "idle"}}},
+			"idle":    {Transitions: map[string]fsm.TransitionDefinition{"start": {Target: "running"}}},
+			"running": {Transitions: map[string]fsm.TransitionDefinition{"stop": {Target: "idle"}}},
 		},
 	}
 }
@@ -156,19 +156,19 @@ func TestFSMRejectsUnavailableEventsWithoutChangingState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !machine.Execute("start") {
+	if _, ok := machine.Execute("start"); !ok {
 		t.Fatal("could not enter running state")
 	}
 
 	for _, event := range []string{"unknown", "start"} {
-		if machine.Execute(event) {
+		if _, ok := machine.Execute(event); ok {
 			t.Fatalf("unexpectedly accepted %q", event)
 		}
 		if got := machine.Current().Name; got != "running" {
 			t.Fatalf("after rejecting %q: state = %q, want running", event, got)
 		}
 	}
-	if !machine.Execute("stop") || machine.Current().Name != "idle" {
+	if _, ok := machine.Execute("stop"); !ok || machine.Current().Name != "idle" {
 		t.Fatal("valid transition failed after rejected events")
 	}
 }
@@ -179,10 +179,10 @@ func TestNewFSMIsolatesCallerMaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	def.States["idle"].Transitions["start"] = fsm.Transition{Target: "idle"}
+	def.States["idle"].Transitions["start"] = fsm.TransitionDefinition{Target: "idle"}
 	delete(def.States, "running")
 
-	if !machine.Execute("start") || machine.Current().Name != "running" {
+	if _, ok := machine.Execute("start"); !ok || machine.Current().Name != "running" {
 		t.Fatal("modifying the input maps changed the machine's transitions")
 	}
 }

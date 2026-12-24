@@ -4,13 +4,15 @@ import "fsm-quest/pkg/fsm"
 
 type StringStore struct {
 	entries      map[string]string
-	memoryLabels map[string]string
+	memoryLabels map[string]map[string]string
+	memoryKeys   []string
 }
 
 func NewStringStore() *StringStore {
 	return &StringStore{
 		entries:      make(map[string]string),
-		memoryLabels: make(map[string]string),
+		memoryLabels: make(map[string]map[string]string),
+		memoryKeys:   []string{},
 	}
 }
 

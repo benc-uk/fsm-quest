@@ -54,7 +54,7 @@ func play(machine *fsm.FSM, store *adventure.StringStore, in io.Reader, out io.W
 	result := ""
 
 	for {
-		screen := adventure.BuildScreen(machine, store, notice, result)
+		screen := adventure.BuildView(machine, store, notice, result)
 
 		// Clear screen
 		if _, err := fmt.Fprint(out, ClearScreen); err != nil {

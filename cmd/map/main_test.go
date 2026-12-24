@@ -28,11 +28,12 @@ states:
   hall:
     events:
       walk: {text: Leave, target: yard}
-      run: {text: Leave, target: yard, guard: {weather: "== dry"}}
-      wait: {text: Wait, target: hall, set: {weather: "= dry"}}
+      run: {text: Leave, target: yard, guard_expr: "weather == 'dry' or key == 'held'"}
+      wait: {text: Wait, target: hall, guard_expr: "weather == 'wet'", let: {next: "'dry'"}, set: {weather: next}}
   yard:
     events:
-      walk: {text: Go back, target: hall, guard: {key: "== held"}}
+      walk: {text: Go back, target: hall, guard_expr: "key == 'held'"}
+      skip: {text: Skip back, target: hall, once: true}
   island: {events: {}}
 `)
 	w, err := loadWorld(input)
@@ -43,8 +44,11 @@ states:
 		t.Fatalf("got %d scenes and %d routes", len(w.Scenes), len(w.Routes))
 	}
 	hall, island, yard := w.Scenes[0], w.Scenes[1], w.Scenes[2]
-	if !hall.Start || hall.Terminal || len(hall.Actions) != 1 || hall.Actions[0].ID != "wait" || hall.Actions[0].Set["weather"] != "= dry" {
-		t.Errorf("unexpected starting scene: %+v", hall)
+	if !hall.Start || hall.Terminal || len(hall.Actions) != 1 {
+		t.Fatalf("unexpected starting scene: %+v", hall)
+	}
+	if wait := hall.Actions[0]; wait.ID != "wait" || wait.GuardExpr != "weather == 'wet'" || wait.Let["next"] != "'dry'" || wait.Set["weather"] != "next" {
+		t.Errorf("unexpected local action: %+v", wait)
 	}
 	if island.ID != "island" || !island.Terminal || yard.Terminal {
 		t.Errorf("expected only the disconnected island to be terminal: %+v", w.Scenes)
@@ -53,10 +57,11 @@ states:
 	if out.Source != "hall" || out.Target != "yard" || out.Conditional || len(out.Choices) != 2 {
 		t.Fatalf("unexpected outbound route: %+v", out)
 	}
-	if out.Choices[0].ID != "run" || out.Choices[1].ID != "walk" || out.Choices[0].Guard["weather"] != "== dry" {
+	if out.Choices[0].ID != "run" || out.Choices[1].ID != "walk" || out.Choices[0].GuardExpr != "weather == 'dry' or key == 'held'" {
 		t.Errorf("lost same-label choices or guard expression: %+v", out.Choices)
 	}
-	if back.Source != "yard" || back.Target != "hall" || !back.Conditional || len(back.Choices) != 1 || back.Choices[0].Text != "Go back" {
+	if back.Source != "yard" || back.Target != "hall" || !back.Conditional || len(back.Choices) != 2 ||
+		!back.Choices[0].Once || back.Choices[1].Text != "Go back" {
 		t.Errorf("unexpected guarded return route: %+v", back)
 	}
 }
@@ -107,7 +112,7 @@ memory:
 states:
   hall:
     events:
-      enter: {target: missing, guard: {key: "== held"}}
+      enter: {target: missing, guard_expr: "key == 'held'"}
 `)
 	for _, input := range []string{invalid, existing} {
 		if err := writeMap(input, existing); err == nil {

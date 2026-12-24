@@ -3,9 +3,17 @@
 
 {{end -}}
 {{.Title | green | bold}}
-{{with .Labels -}}
-{{range $key, $value := .}}{{$key}}:{{$value | orange}} {{end}}
-{{end}}
+{{range $group, $labels := .Labels -}}
+{{if eq $group "inventory"}}{{continue}}{{end -}}
+{{range $key, $value := $labels}}{{$key | light_grey}}:{{$value | orange}} {{end}}
+{{end -}}
+{{$hasItems := false -}}
+{{range $key, $value := .Labels.inventory -}}
+{{if eq $value "none" "0"}}{{continue}}{{end -}}
+{{$hasItems = true -}}
+{{$key | light_grey}}:{{$value | dark_grey}} {{end}}
+{{if $hasItems}}
+{{end -}}
 {{if .Result -}}
 {{.Result | magenta}}
 
