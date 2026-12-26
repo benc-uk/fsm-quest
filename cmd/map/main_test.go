@@ -28,11 +28,11 @@ states:
   hall:
     events:
       walk: {text: Leave, target: yard}
-      run: {text: Leave, target: yard, guard_expr: "weather == 'dry' or key == 'held'"}
-      wait: {text: Wait, target: hall, guard_expr: "weather == 'wet'", let: {next: "'dry'"}, set: {weather: next}}
+      run: {text: Leave, target: yard, guard: "weather == 'dry' or key == 'held'"}
+      wait: {text: Wait, target: hall, guard: "weather == 'wet'", let: {next: "'dry'"}, set: {weather: next}}
   yard:
     events:
-      walk: {text: Go back, target: hall, guard_expr: "key == 'held'"}
+      walk: {text: Go back, target: hall, guard: "key == 'held'"}
       skip: {text: Skip back, target: hall, once: true}
   island: {events: {}}
 `)
@@ -112,7 +112,7 @@ memory:
 states:
   hall:
     events:
-      enter: {target: missing, guard_expr: "key == 'held'"}
+      enter: {target: missing, guard: "key == 'held'"}
 `)
 	for _, input := range []string{invalid, existing} {
 		if err := writeMap(input, existing); err == nil {

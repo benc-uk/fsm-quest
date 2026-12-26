@@ -12,7 +12,7 @@ states:
     events:
       adjust: {text: Adjust, target: idle}
       start: {text: Start, target: running}
-      hidden: {text: Hidden, target: running, guard_expr: "false"}
+      hidden: {text: Hidden, target: running, guard: "false"}
       wait: {text: Wait, target: idle}
       exit: {text: Exit, target: done}
   running: {events: {}}
@@ -52,7 +52,7 @@ states:
       configure:
         text: Configure
         target: idle
-        guard_expr: "mode == ''"
+        guard: "mode == ''"
         set:
           mode: "'auto'"
           status: "'ready'"
@@ -61,7 +61,7 @@ states:
         text: Finish
         result: Completed
         target: done
-        guard_expr: "mode == 'auto' and status != 'idle' and count >= 1"
+        guard: "mode == 'auto' and status != 'idle' and count >= 1"
   done:
     events: {}
 `)
@@ -105,10 +105,10 @@ states:
       wait: {target: idle}
 automatic:
   - once: true
-    guard_expr: "level == 1 or level == 2"
+    guard: "level == 1 or level == 2"
     set: {total: "total + level"}
   - once: true
-    guard_expr: "total > 0"
+    guard: "total > 0"
     set: {total: "total + 2"}
 `)
 	if err != nil {
@@ -187,7 +187,7 @@ states:
         result: "Added {amount}. {count == 5 ? 'Done' : 'Waiting'}."
   done: {events: {}}
 automatic:
-  - guard_expr: "count == 4"
+  - guard: "count == 4"
     set: {count: "count + 1"}
     target: done
 `)

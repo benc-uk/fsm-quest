@@ -3,6 +3,7 @@
 
 {{end -}}
 {{.Title | green | bold}}
+
 {{range $group, $labels := .Labels -}}
 {{if eq $group "inventory"}}{{continue}}{{end -}}
 {{range $key, $value := $labels}}{{$key | light_grey}}:{{$value | orange}} {{end}}
@@ -26,6 +27,8 @@
 ✨ The End ✨
 {{else -}}
 {{range .Choices -}}
-{{printf "  %d: %s" .Number .Text | cyan}}
+{{$icon := "✋" -}}
+{{if .IsMovement}}{{$icon = "👣"}}{{end -}}
+{{printf "  %d: %s %s" .Number $icon .Text | cyan}}
 {{end}}
 {{"What will you do? " | yellow}}{{end -}}

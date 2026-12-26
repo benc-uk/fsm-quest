@@ -34,7 +34,7 @@ states:
       leave:
         text: Step outside
         target: outside
-        guard_expr: "locked == 'false' and weather == 'clear'"
+        guard: "locked == 'false' and weather == 'clear'"
         set:
           door: "'closed'"
   outside:
@@ -61,7 +61,7 @@ states:
 	if leave.Text != "Step outside" || leave.Target != "outside" {
 		t.Fatalf("unexpected leave event: %+v", leave)
 	}
-	if got, want := leave.GuardExpr, "locked == 'false' and weather == 'clear'"; got != want {
+	if got, want := leave.Guard, "locked == 'false' and weather == 'clear'"; got != want {
 		t.Errorf("guard expression = %q, want %q", got, want)
 	}
 	if got, want := leave.Set["door"], "'closed'"; got != want {
@@ -85,9 +85,9 @@ func TestParseYAMLRejectsInvalidDocuments(t *testing.T) {
 		"missing maximum":       "memory: {integers: {count: {initial: 0, min: -1}}}",
 		"null bound":            "memory: {integers: {count: {initial: 0, min: null, max: 1}}}",
 		"list assignment":       "states: {a: {events: {wait: {target: a, set: {mode: [auto, manual]}}}}}",
-		"guard expression list": `states: {a: {events: {wait: {target: a, guard_expr: ["count == 0"]}}}}`,
-		"guard expression map":  `states: {a: {events: {wait: {target: a, guard_expr: {count: "== 0"}}}}}`,
-		"automatic guard map":   `automatic: [{target: a, guard_expr: {count: "== 0"}}]`,
+		"guard expression list": `states: {a: {events: {wait: {target: a, guard: ["count == 0"]}}}}`,
+		"guard expression map":  `states: {a: {events: {wait: {target: a, guard: {count: "== 0"}}}}}`,
+		"automatic guard map":   `automatic: [{target: a, guard: {count: "== 0"}}]`,
 		"multiple documents":    "initial: a\nstates: {a: {}}\n---\ninitial: b",
 	} {
 		t.Run(name, func(t *testing.T) {

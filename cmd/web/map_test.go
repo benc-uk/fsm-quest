@@ -20,7 +20,7 @@ states:
     events:
       wait: {target: a}
       walk: {target: b}
-      shortcut: {target: c, guard_expr: "flag == 1"}
+      shortcut: {target: c, guard: "flag == 1"}
   b:
     title: Yard
     events:
@@ -29,7 +29,7 @@ states:
   hidden: {title: Unseen intermediate, events: {}}
   c: {title: Exit, events: {}}
 automatic:
-  - {guard_expr: "flag == 1", target: c}
+  - {guard: "flag == 1", target: c}
 `
 	handler := testServer(t, story)
 	player := startPlayer(t, handler)

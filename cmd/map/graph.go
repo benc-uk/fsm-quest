@@ -69,7 +69,7 @@ func loadWorld(filename string) (world, error) {
 				Text:        event.Text,
 				Description: event.Description,
 				Result:      event.Result,
-				GuardExpr:   event.GuardExpr,
+				GuardExpr:   event.Guard,
 				Once:        event.Once,
 				Let:         event.Let,
 				Set:         event.Set,

@@ -50,7 +50,7 @@ func play(machine *fsm.FSM, store *adventure.StringStore, in io.Reader, out io.W
 	}
 
 	scanner := bufio.NewScanner(in)
-	notice := fmt.Sprintf("🐲 Welcome to '%s' 💎", store.Get("title"))
+	notice := fmt.Sprintf("Welcome to '%s'", store.Get("title"))
 	result := ""
 
 	for {
@@ -88,6 +88,16 @@ func play(machine *fsm.FSM, store *adventure.StringStore, in io.Reader, out io.W
 		text := strings.TrimSpace(scanner.Text())
 		if text == "" {
 			continue
+		}
+
+		// Handle special commands like "help" or "exit"
+		switch text {
+		case "h", "?", "help":
+			fmt.Printf(ClearScreen)
+			fmt.Println("Enter the number of your chosen action.")
+			continue
+		case "x", "exit", "q", "quit":
+			return nil
 		}
 
 		choice, ok := selectChoice(text, screen.Choices)

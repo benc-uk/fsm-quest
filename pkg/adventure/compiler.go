@@ -94,7 +94,7 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 			store.set(stateName+".events."+eventName+".description", eventDef.Description)
 
 			// Compile the transition for the FSM
-			compiledTransition := makeTransition(eventDef.Target, eventDef.GuardExpr, eventDef.Set, eventDef.Let)
+			compiledTransition := makeTransition(eventDef.Target, eventDef.Guard, eventDef.Set, eventDef.Let)
 
 			if eventDef.Once {
 				err := parseOnceGuardKey(stateName, eventName, &compiledTransition, fsmDef.Memory)
@@ -117,7 +117,7 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 			return nil, nil, fmt.Errorf("automatic transition must have either a target or set")
 		}
 
-		compiledTransition := makeTransition(auto.Target, auto.GuardExpr, auto.Set, nil)
+		compiledTransition := makeTransition(auto.Target, auto.Guard, auto.Set, nil)
 
 		if auto.Once {
 			err := parseOnceGuardKey("__auto__", fmt.Sprintf("%d", i), &compiledTransition, fsmDef.Memory)

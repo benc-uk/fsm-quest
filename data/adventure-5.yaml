@@ -17,8 +17,9 @@ memory:
     health: { initial: 12, min: 0, max: 12 }
     gold: { initial: 0, min: 0, max: 100 }
     rations: { initial: 0, min: 0, max: 100 }
+    spider_health: { initial: 5, min: 0, max: 5 }
     goblin_health: { initial: 7, min: 0, max: 7 }
-    giant_centipede_health: { initial: 9, min: 0, max: 9 }
+    giant_centipede_health: { initial: 10, min: 0, max: 10 }
     player_atk: { initial: 1, min: 1, max: 4 }
   labels:
     stats:
@@ -36,7 +37,7 @@ memory:
       ruby: Ruby
 
 automatic:
-  - guard_expr: "health == 0"
+  - guard: "health == 0"
     target: death
 
 states:
@@ -71,7 +72,7 @@ states:
         target: forest_entrance
         description: A fallen pine branch lies among the roots, its broken end thick with resin.
         result: You pick up the branch. With a little fire, it would make a fine torch.
-        guard_expr: "torch == 'none'"
+        guard: "torch == 'none'"
         set:
           torch: "'unlit'"
 
@@ -109,21 +110,22 @@ states:
           A giant centipede rears up, its body coiled and ready to strike.
           It has {giant_centipede_health} health remaining.
         result: >-
-          You strike the centipede for {damage} damage. Its mandibles catch your leg.
+          You strike the centipede for {damage} damage. Its mandibles catch your leg and you lose {damage_taken} health.
           {giant_centipede_health == 0 ? 'It collapses. You recover a gold coin from its nest.' : 'It writhes in pain.'}
-        guard_expr: "giant_centipede_health > 0"
+        guard: "giant_centipede_health > 0"
         let:
           damage: "min(giant_centipede_health, player_atk + d4())"
+          damage_taken: "min(health, rand(1, 2))"
         set:
           giant_centipede_health: "giant_centipede_health - damage"
-          health: "health - 1"
+          health: "health - damage_taken"
           gold: "gold + (damage == giant_centipede_health ? 1 : 0)"
       take_emerald:
         text: Take the emerald
         target: centipede_den
         description: A green gemstone glints in the dirt beside the fallen centipede.
         result: You pick up the hidden emerald from the burrow floor.
-        guard_expr: "giant_centipede_health <= 0 and emerald == 'none'"
+        guard: "giant_centipede_health <= 0 and emerald == 'none'"
         set:
           emerald: "'held'"
 
@@ -145,12 +147,12 @@ states:
       enter_cave:
         text: Enter the cave
         target: cave_entrance
-        guard_expr: "torch == 'lit'"
+        guard: "torch == 'lit'"
       enter_cave_in_darkness:
         text: Try to enter the cave
         target: cliff_base
         result: The ground drops away just inside the cave mouth. You'll need a lit torch to find your footing.
-        guard_expr: "torch != 'lit'"
+        guard: "torch != 'lit'"
       climb_cliffs:
         text: Climb the steep path up the cliffs
         target: cliff_top
@@ -178,7 +180,7 @@ states:
         text: Eat a day's rations by the campfire (restore up to 3 health)
         target: campsite
         result: You warm the cheese over the embers and eat it with the dried apples. You recover {recovery} health.
-        guard_expr: "rations >= 1 and health < 12"
+        guard: "rations >= 1 and health < 12"
         let:
           recovery: "min(rand(1, 3), 12 - health)"
         set:
@@ -195,7 +197,7 @@ states:
         set:
           pickaxe: "'held'"
           player_atk: "max(player_atk, 2)"
-        guard_expr: "pickaxe != 'held'"
+        guard: "pickaxe != 'held'"
       take_farm_track:
         text: Follow the cart track into the fields
         target: barren_farmlands
@@ -239,7 +241,7 @@ states:
         text: Sell the freshwater pearl for 3 gold
         target: general_store
         result: The shopkeeper holds the pearl up to the light, nods and counts three gold coins into your hand.
-        guard_expr: "pearl == 'held' and gold <= 97"
+        guard: "pearl == 'held' and gold <= 97"
         set:
           pearl: "'sold'"
           gold: "gold + 3"
@@ -247,7 +249,7 @@ states:
         text: Buy a sword for 4 gold
         target: general_store
         result: You hand over four gold coins and buckle a short sword in a worn leather scabbard to your belt.
-        guard_expr: "gold >= 4 and sword == 'none'"
+        guard: "gold >= 4 and sword == 'none'"
         set:
           gold: "gold - 4"
           sword: "'held'"
@@ -256,7 +258,7 @@ states:
         text: Buy a day's rations for 1 gold
         target: general_store
         result: For one gold coin, the shopkeeper wraps some hard cheese and dried apples in waxed cloth. You tuck the bundle into your pack.
-        guard_expr: "gold >= 1 and rations < 100"
+        guard: "gold >= 1 and rations < 100"
         set:
           gold: "gold - 1"
           rations: "rations + 1"
@@ -312,20 +314,21 @@ states:
           A cave goblin blocks a narrow side tunnel, gripping a stone club in both hands.
           It has {goblin_health} health remaining.
         result: >-
-          You strike the goblin for {damage} damage. Its club catches your shoulder.
+          You strike the goblin for {damage} damage. Its club catches your shoulder and you lose {damage_taken} health.
           {goblin_health == 0 ? 'It falls. You find a gold coin in its belt pouch.' : 'It raises the club again.'}
-        guard_expr: "goblin_health > 0"
+        guard: "goblin_health > 0"
         let:
           damage: "min(goblin_health, player_atk + d4())"
+          damage_taken: "min(health, rand(1, 2))"
         set:
           goblin_health: "goblin_health - damage"
-          health: "health - 1"
+          health: "health - damage_taken"
           gold: "gold + (damage == goblin_health ? 1 : 0)"
       enter_side_tunnel:
         text: Follow the red chips into the side tunnel
         target: ruby_seam
         description: Chips of red crystal mark the way into the unguarded side tunnel.
-        guard_expr: "goblin_health == 0"
+        guard: "goblin_health == 0"
 
   ruby_seam:
     title: Ruby Seam
@@ -337,7 +340,7 @@ states:
         description: A deep red ruby juts from the seam. A fine crack runs around its edge.
         result: >-
           {ruby == 'held' ? 'You work the tip of the pickaxe into the crack. The rock splits and the ruby drops into your hand.' : 'The ruby is wedged fast. You need a pickaxe to free it.'}
-        guard_expr: "ruby == 'none'"
+        guard: "ruby == 'none'"
         set:
           ruby: "pickaxe == 'held' ? 'held' : ruby"
       return_to_stream:
@@ -353,7 +356,7 @@ states:
         target: sunken_grotto
         description: In the shallows, a single white pearl gleams in the half shell of a freshwater mussel.
         result: You reach into the cold water and slip the pearl into your pocket.
-        guard_expr: "pearl == 'none'"
+        guard: "pearl == 'none'"
         set:
           pearl: "'held'"
       climb_ledge:
@@ -386,7 +389,7 @@ states:
         text: Eat a day's rations by the fire (restore up to 3 health)
         target: cliff_top_ruins
         result: You shelter from the wind beside the fire and finish a day's rations. You recover {recovery} health.
-        guard_expr: "rations >= 1 and health < 12"
+        guard: "rations >= 1 and health < 12"
         let:
           recovery: "min(rand(1, 3), 12 - health)"
         set:
@@ -399,7 +402,7 @@ states:
         text: Light the pine branch in the fire
         target: cliff_top_ruins
         result: You hold the resinous end of the branch in the flames until it catches. Your torch burns steadily in the wind.
-        guard_expr: "torch == 'unlit'"
+        guard: "torch == 'unlit'"
         set:
           torch: "'lit'"
       return_to_cliff_top:
@@ -420,25 +423,42 @@ states:
           {silver_key == 'held' ? 'The silver key in your pocket bears the same feather as the lock.' : 'Through an arrow slit you see a crow flying back and forth between the tower and the tallest tree in Eldoria.'}
         result: >-
           {trapdoor == 'open' ? 'The silver key turns with a click. You heave the trapdoor open and a draught of cold air rises from below.' : 'You pull on the ring, but the trapdoor is locked. You need a silver key.'}
-        guard_expr: "trapdoor == 'locked'"
+        guard: "trapdoor == 'locked'"
         set:
           trapdoor: "silver_key == 'held' ? 'open' : 'locked'"
       descend_to_cellar:
         text: Descend the steps into the cellar
         target: ruins_cellar
         description: A flight of worn stone steps leads down through the open trapdoor.
-        guard_expr: "trapdoor == 'open'"
+        guard: "trapdoor == 'open'"
 
   ruins_cellar:
     title: Watchtower Cellar
     text: Thin shafts of daylight fall between the floorboards overhead. Rusty hoops are all that remain of the barrels that once lined this cool stone cellar. Beside the steps, someone has scratched a tally of days into the wall.
     events:
+      attack:
+        text: Strike the spider
+        target: ruins_cellar
+        description: >-
+          A spider the size of a mastiff guards a roll of parchment in a web stretched across the tally marks.
+          It has {spider_health} health remaining.
+        result: >-
+          You strike the spider for {damage} damage. Its fangs nick your wrist and you lose {damage_taken} health.
+          {spider_health == 0 ? 'Its legs curl up. You pluck a gold coin from the torn web.' : 'The web shudders.'}
+        guard: "spider_health > 0"
+        let:
+          damage: "min(spider_health, player_atk + d4())"
+          damage_taken: "min(health, rand(1, 2))"
+        set:
+          spider_health: "spider_health - damage"
+          health: "health - damage_taken"
+          gold: "gold + (damage == spider_health ? 1 : 0)"
       pickup_map:
         text: Take the forest map
         target: ruins_cellar
-        description: A rolled map of Eldoria is tucked into a crack beside the tally marks.
-        result: You unfold the map. Two trails are marked in red from the ancient tree, one to the Root Shrine and the other into the Thorn Tunnels.
-        guard_expr: "forest_map == 'none'"
+        description: A rolled map of Eldoria hangs by a few strands of spider silk.
+        result: You pull the map free and unroll it. Two trails are marked in red from the ancient tree, one to the Root Shrine and the other into the Thorn Tunnels.
+        guard: "spider_health == 0 and forest_map == 'none'"
         set:
           forest_map: "'held'"
       return_to_ruins:
@@ -455,24 +475,29 @@ states:
       climb_tree:
         text: Climb the ancient tree
         target: tree_top
+        result: "Your footing is uncertain, {sliped == 1 ? 'you slip as you climb and lose 1 health.' : 'however, you manage to reach the top safely.'}"
+        let:
+          sliped: "rand(0, 1)"
+        set:
+          health: "health - sliped"
       find_root_shrine:
         text: Follow the map to the Root Shrine
         target: root_shrine
-        guard_expr: "forest_map == 'held'"
+        guard: "forest_map == 'held'"
       find_root_shrine_without_map:
         text: Look for the Root Shrine
         target: deep_forest
         result: You follow a line of mossy stones until it vanishes into the undergrowth. Lost without a map, you follow the crow's calls back to the ancient tree where you started.
-        guard_expr: "forest_map != 'held'"
+        guard: "forest_map != 'held'"
       try_thorn_arch:
         text: Follow the map into the Thorn Tunnels
         target: thorn_tunnels
-        guard_expr: "forest_map == 'held'"
+        guard: "forest_map == 'held'"
       try_thorn_arch_without_map:
         text: Look for the Thorn Tunnels
         target: deep_forest
         result: You duck beneath an arch of white thorns and soon lose your way. The path doubles back and you emerge beside the very sign you started from.
-        guard_expr: "forest_map != 'held'"
+        guard: "forest_map != 'held'"
 
   tree_top:
     title: Top of the Tree
@@ -483,7 +508,7 @@ states:
         target: tree_top
         description: A silver key glints among the twigs, its handle shaped like a feather.
         result: You ease the silver key out of the nest and slip it into your pocket.
-        guard_expr: "silver_key == 'none'"
+        guard: "silver_key == 'none'"
         set:
           silver_key: "'held'"
       descend_tree:
@@ -505,14 +530,14 @@ states:
         text: Set the ruby in Eira's left eye
         target: root_shrine
         result: The ruby settles between the carved peaks. A point of red light appears on the rock wall.
-        guard_expr: "ruby == 'held'"
+        guard: "ruby == 'held'"
         set:
           ruby: "'placed'"
       place_emerald:
         text: Set the emerald in Eira's right eye
         target: root_shrine
         result: The stone leaves curl around the emerald. A point of green light appears on the rock wall.
-        guard_expr: "emerald == 'held'"
+        guard: "emerald == 'held'"
         set:
           emerald: "'placed'"
       turn_statue:
@@ -520,7 +545,7 @@ states:
         target: victory
         description: With a low rumble, the stone plinth comes loose beneath your hands.
         result: You turn the statue until Eira's gaze falls on the dry riverbed. The Heart-Spring surges into the old channel.
-        guard_expr: "ruby == 'placed' and emerald == 'placed'"
+        guard: "ruby == 'placed' and emerald == 'placed'"
       return_to_deep_forest:
         text: Return to the deep forest
         target: deep_forest

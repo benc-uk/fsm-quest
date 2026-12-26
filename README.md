@@ -29,9 +29,9 @@ reports trace that idea through working examples, diagrams and measurements.
 | [Phase 4: A typed EFSM and a compiler](docs/phase-4.md) | Can the machine handle quantities and automatic consequences while staying finite, deterministic and independent of the game? | 25 | 4,406,656 |
 | [Phase 5: An expression-driven EFSM](docs/phase-5.md) | Can one rule read several variables, sample a value once and explain the outcome without adding game logic to Go? | 25 | 9,207,083 |
 
-**Phase 5 is complete.** The same 25 control states now describe more
-than twice as many reachable configurations, with six fewer authored
-choices. The [report](docs/phase-5.md) explains how we counted every
+**Phase 5 is complete.** At release (v0.5.0), the same 25 control states
+described more than twice as many reachable configurations, with six fewer
+authored choices. The [report](docs/phase-5.md) explains how we counted every
 possible roll, why the machine is still finite and why replaying the
 same choices no longer guarantees the same result.
 
@@ -215,7 +215,9 @@ automatic:
    and the final health without rolling again.
 
 The [Phase 5 report](docs/phase-5.md) applies the same idea to combat.
-Six weapon-specific events became two, one per opponent.
+Six weapon-specific events became two, one per opponent. The
+[current demo](data/adventure-5.yaml) adds a cellar spider with one more
+attack event and a bounded health variable, without adding a control state.
 
 ## Run the experiments
 

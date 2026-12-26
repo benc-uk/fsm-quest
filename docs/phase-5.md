@@ -2,6 +2,14 @@
 
 **24 December 2026 | Go prototype v0.5.0 | Demo: The Forgotten Kingdom V**
 
+The measurements in this report describe the [v0.5.0 adventure](https://github.com/benc-uk/fsm-quest/blob/v0.5.0/data/adventure-5.yaml).
+The [current demo](../data/adventure-5.yaml) adds one bounded integer and
+one self-transition for a third opponent. Each attack now uses two independent
+draws: one for the player's strike and one for the opponent's 1-2 damage.
+Each local caps the loss at the remaining health so the result reports
+the actual change. The [verified routes](#verified-routes-spoilers) below
+use these rules.
+
 How can a transition **compute a value once**, use it to change several
 variables and tell the caller what happened, without teaching the machine
 what any of those variables mean?
@@ -12,7 +20,7 @@ The player saw one choice. The author had to write all six because an
 assignment could subtract a literal but couldn't read another variable.
 The result was also entirely predictable.
 
-Here is the rule for one opponent in [Phase 5](../data/adventure-5.yaml),
+Here is the rule for one opponent in the original Phase 5 release,
 with the longer description and result shortened:
 
 ```yaml
@@ -272,7 +280,7 @@ to the intended destination. Neither map is part of EFSM memory.
 
 ## 5. Fewer rules, more reachable configurations
 
-| Measure | [Phase 4](../data/adventure-4.yaml) | [Phase 5](../data/adventure-5.yaml) |
+| Measure | [Phase 4](../data/adventure-4.yaml) | [Phase 5](https://github.com/benc-uk/fsm-quest/blob/v0.5.0/data/adventure-5.yaml) |
 |---|---:|---:|
 | Control states | 25 | 25 |
 | Player transitions | 82 | 76 |
@@ -388,24 +396,29 @@ the following checks used the actual demo.
 
 Start each route with a fresh `make cli`. Enter the numbers one at a
 time. **Stop attacking when the choice disappears**: after a killing
-blow the same number may mean something else.
+blow the same number may mean something else. Opponents deal damage
+even on the last strike. Neither route uses rations, so bad rolls can
+be fatal. You can retreat to eat at the campsite or the watchtower fire
+without resetting an opponent's health.
 
-**Pickaxe, emerald first.** Get the key, branch, pickaxe and map, light
-the torch and reach the Underground Stream:
+**Reach the Watchtower Cellar.** Both routes collect the key and branch.
+Choose one route and follow its numbers to the cellar:
 
-```text
-1 1 1 2 1 2 3 2   3 3 1   2 1 1 1 2 1 2 1 2 3 2 2   2 3
-```
+- **Pickaxe, emerald first:** `1 1 1 2 1 2 3 2   3 3 1   2 1 1 1 2 1`
+- **Purse, then sword, ruby first:** `1 1 1 2 1 2 3 2   2 4 1 1 1 2 1`
 
-**Sword, ruby first.** Instead, take the purse, get the map and light
-the torch, take the pearl, sell it and buy the sword. Pick up the
-pickaxe afterwards. Its `max(player_atk, 2)` preserves the sword's 4.
-This also ends at the Underground Stream:
+Choose `2` while it says **Strike the spider**. When it changes to
+**Take the forest map**, enter `2 1 2 3 2 2` to take the map, light the
+torch and descend the cliffs.
 
-```text
-1 1 1 2 1 2 3 2   2 4 1 1 1 2 1 2 1 2 3 2 2   2 2 3
-3 1 1 1 3   3 2 1 1 3 3 1 2 2 3 1   2 2 3
-```
+**Reach the Underground Stream:**
+
+- **Pickaxe:** Enter `2 3`.
+- **Sword:** Enter `2 2 3   3 1 1 1 3   3 2 1 1` to collect the pearl and
+  reach the store. Choose **Sell the freshwater pearl** (`4` if the purse
+  and spider gave you 4 gold, otherwise `3`). Enter `3 1 2 2 3 1   2 2 3`
+  to buy the sword, collect the pickaxe and return to the cave. The
+  pickaxe's `max(player_atk, 2)` preserves the sword's 4.
 
 **Continue either route:**
 
@@ -415,11 +428,11 @@ This also ends at the Underground Stream:
 4. Enter `2 1 3 2` to take the emerald and reach the shrine.
 5. Enter `4 4 4` for emerald first or `5 4 4` for ruby first.
 
-Both ended at **Balance Restored**. Our pickaxe run took 47 choices
-and finished with 5 health and 2 gold. Our sword run took 63 choices
-and finished with 7 health and 3 gold. The killing blow on the centipede
-reported 2 damage even though the sword's minimum uncapped hit is 5.
-These are observations, not fixed expectations.
+Both ended at **Balance Restored** with 3 health left. Our pickaxe run
+took 47 choices and finished with 3 gold. Our sword run took 64 choices
+and finished with 4 gold. The centipede cost us 2 health then 1 on the
+pickaxe run, and 1 then 2 on the sword run. These are observations,
+not fixed expectations.
 
 **Automatic death.** Climb and descend twelve times. The last result
 describes the descent, but the final state is **Death**, with zero health

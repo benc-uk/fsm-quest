@@ -54,15 +54,15 @@ type eventDefinition struct {
 	Target      string            `yaml:"target"`
 	Set         map[string]string `yaml:"set"`
 	Let         map[string]string `yaml:"let"`
-	GuardExpr   string            `yaml:"guard_expr"`
+	Guard       string            `yaml:"guard"`
 	Once        bool              `yaml:"once"`
 }
 
 type automaticDefinition struct {
-	Target    string            `yaml:"target"`
-	Set       map[string]string `yaml:"set"`
-	GuardExpr string            `yaml:"guard_expr"`
-	Once      bool              `yaml:"once"`
+	Target string            `yaml:"target"`
+	Set    map[string]string `yaml:"set"`
+	Guard  string            `yaml:"guard"`
+	Once   bool              `yaml:"once"`
 }
 
 func ParseYAML(filename string) (*AdventureDefinition, error) {

@@ -1,0 +1,91 @@
+# Experimental character generation. The first location is a placeholder.
+title: The Bell Below
+initial: character_creation
+
+memory:
+  strings:
+    sword: { initial: held, values: [none, held] }
+    shield: { initial: held, values: [none, held] }
+    armour: { initial: leather, values: [none, leather] }
+    rucksack: { initial: held, values: [none, held] }
+    lantern: { initial: unlit, values: [none, unlit, lit] }
+    potion: { initial: none, values: [none, Skill, Strength, Fortune] }
+  integers:
+    skill: { initial: 0, min: 0, max: 12 }
+    max_skill: { initial: 0, min: 0, max: 12 }
+    stamina: { initial: 0, min: 0, max: 24 }
+    max_stamina: { initial: 0, min: 0, max: 24 }
+    # Two doses of Fortune can raise a starting Luck of 12 to 14.
+    luck: { initial: 0, min: 0, max: 14 }
+    max_luck: { initial: 0, min: 0, max: 14 }
+    provisions: { initial: 10, min: 0, max: 10 }
+    potion_doses: { initial: 0, min: 0, max: 2 }
+  labels:
+    inventory:
+      sword: Sword
+      shield: Shield
+      armour: Armour
+      rucksack: Rucksack
+      lantern: Lantern
+      provisions: Provisions
+      potion: Potion
+      potion_doses: Doses
+
+states:
+  character_creation:
+    title: Character Creation
+    text: |-
+      Skill (1d6 + 6) measures your fighting ability.
+      Stamina (2d6 + 12) determines how much damage you can take.
+      Luck (1d6 + 6) determines your chance of passing a Luck test. Each test costs one point.
+    events:
+      roll_attributes: &roll_attributes
+        text: Roll for Skill, Stamina and Luck
+        target: choose_potion
+        let:
+          skill_die: "d6()"
+          stamina_die_1: "d6()"
+          stamina_die_2: "d6()"
+          luck_die: "d6()"
+        set:
+          skill: "skill_die + 6"
+          max_skill: "skill_die + 6"
+          stamina: "stamina_die_1 + stamina_die_2 + 12"
+          max_stamina: "stamina_die_1 + stamina_die_2 + 12"
+          luck: "luck_die + 6"
+          max_luck: "luck_die + 6"
+        result: "Dice rolls: Skill {skill_die}, Stamina {stamina_die_1} and {stamina_die_2}, Luck {luck_die}."
+
+  choose_potion:
+    title: Choose a Potion
+    text: |-
+      Skill: {skill}   Stamina: {stamina}   Luck: {luck}
+
+      You can reroll all three scores as often as you like.
+      Choose one potion to lock in your scores as your starting maximums. Each potion contains two doses.
+    events:
+      reroll_attributes:
+        <<: *roll_attributes
+        text: Reroll all three scores
+      take_fortune:
+        text: Potion of Fortune - raise maximum Luck by 1 and restore Luck to full
+        target: causeway
+        set: { potion: "'Fortune'", potion_doses: "2" }
+      take_skill:
+        text: Potion of Skill - restore Skill to full
+        target: causeway
+        set: { potion: "'Skill'", potion_doses: "2" }
+      take_strength:
+        text: Potion of Strength - restore Stamina to full
+        target: causeway
+        set: { potion: "'Strength'", potion_doses: "2" }
+
+  causeway:
+    title: The Low Tide Causeway
+    text: |-
+      Skill: {skill}/{max_skill}   Stamina: {stamina}/{max_stamina}   Luck: {luck}/{max_luck}
+
+      Fifty years ago the sea swallowed the village of Dunlin. Last night, for the first time since the flood, its bell rang.
+
+      The tide has drawn back to reveal a cobbled road. A trail of wet footprints leads out of the sea and stops at your feet.
+    events: {}
