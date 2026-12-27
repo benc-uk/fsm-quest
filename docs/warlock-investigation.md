@@ -17,10 +17,10 @@ becomes awkward.
 character generation and the potion choice using the existing EFSM. Run
 `make cli ADVENTURE=adventure-6.yaml`. Roll, then reroll all three scores
 as often as you like before choosing a potion. Keep character creation
-non-narrative. The story begins at the causeway, currently a temporary
-ending. There, current and maximum scores should match the last roll and
-the pack should hold the chosen potion with two doses. Potion use and
-encounters come later.
+non-narrative. The story begins at the causeway, where current and maximum
+scores should match the last roll. Choose Fortune to try the shared action:
+press `i` to open the CLI inventory and use each dose. The action disappears
+after the second dose. Following the footprints leads to the temporary ending.
 
 ## 1. The proposed experiment
 
@@ -329,8 +329,8 @@ Remember the execution contract when comparing alternatives:
 
 1. Check [AGENTS.md](../AGENTS.md), [go.mod](../go.mod) and the actual
    parser. Extend `causeway` in [the experiment](../data/adventure-6.yaml),
-   keeping the Phase 5 demo intact. `ADVENTURE` selects the CLI and author
-   map, not the [web server](../cmd/web/main.go).
+   keeping the Phase 5 demo intact. `ADVENTURE` selects the file for the
+   CLI, author map and [web server](../cmd/web/main.go) via Make.
 2. Build the two-caller milestone. Record a trace of source state, enabled
    IDs, chosen event, relevant old values, draws, final values and final
    state. Check what the player sees and when, not just the destination.
@@ -352,6 +352,7 @@ passed. To run the experiment from the repository root:
 ```sh
 make cli ADVENTURE=adventure-6.yaml
 make map ADVENTURE=adventure-6.yaml
+make web ADVENTURE=adventure-6.yaml
 ```
 
 Don't make exhaustive exploration a prerequisite. Even 400 sections and

@@ -20,7 +20,7 @@ model, measurements and verified routes. [Phase 1](docs/phase-1.md),
 
 Run commands from the repository root using the Go toolchain specified in
 [go.mod](go.mod). The CLI takes a filename relative to [data/](data/);
-`ADVENTURE` overrides the Makefile's CLI and map defaults, not the web server.
+`ADVENTURE` selects a file in [data/](data/) for `make cli`, `make map` and `make web`.
 
 ```sh
 make help                            # List available targets
@@ -28,7 +28,7 @@ make cli                             # go run ./cmd/cli adventure-5.yaml
 make cli ADVENTURE=my-adventure.yaml  # Another current-format file in data/
 make map                             # Generate map.html from data/$(ADVENTURE)
 make web                             # Air on http://localhost:8080
-go run ./cmd/web                     # Same web app without Air
+go run ./cmd/web data/adventure-5.yaml # Same web app without Air
 make test                            # go test -v ./...
 go test ./pkg/fsm                    # Machine behaviour
 go test ./pkg/adventure              # Parser, compiler and shared turn logic
@@ -94,7 +94,8 @@ clear all sessions; refresh any stale browser page.
   current memory. Keep titles literal. Never roll or change memory while
   rendering. Never infer legal moves from prose or labels.
 - [CLI](cmd/cli/main.go): Parse a one-based number against the displayed
-  `View.Choices`, not a fresh event list. Keep terminal layout in
+  `View.Choices` followed by `View.SharedChoices` only when the inventory
+  is open, not a fresh event list. Keep terminal layout in
   [screen.tmpl](cmd/cli/screen.tmpl) and colours in [ansi.go](cmd/cli/ansi.go).
 - [Web](cmd/web/main.go): `GET /` renders [index.html](cmd/web/index.html).
   HTMX 4 posts the event ID as `choice` to `/choose`. Both that endpoint and

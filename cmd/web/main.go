@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -26,7 +27,13 @@ type server struct {
 }
 
 func main() {
-	def, err := adventure.ParseYAML("data/adventure-5.yaml")
+	// adventure filename as arg
+	if len(os.Args) < 2 {
+		log.Fatal("Usage: web <adventure-file>")
+	}
+	adventureFile := os.Args[1]
+
+	def, err := adventure.ParseYAML(adventureFile)
 	if err != nil {
 		log.Fatal(err)
 	}

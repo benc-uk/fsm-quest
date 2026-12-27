@@ -7,6 +7,10 @@ import (
 
 func TestBuildViewListsMovesBeforeActions(t *testing.T) {
 	def, err := ParseTestYAML(t, `initial: idle
+shared:
+  status: {text: Status}
+  check: {text: Check}
+  disabled: {text: Disabled, guard: "false"}
 states:
   idle:
     events:
@@ -26,7 +30,8 @@ states:
 		t.Fatal(err)
 	}
 
-	got := BuildView(machine, store, "", "").Choices
+	view := BuildView(machine, store, "", "")
+	got := view.Choices
 	want := []Choice{
 		{Number: 1, Text: "Exit", Event: "exit", IsMovement: true},
 		{Number: 2, Text: "Start", Event: "start", IsMovement: true},
@@ -35,6 +40,13 @@ states:
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("choices = %+v, want %+v", got, want)
+	}
+	wantShared := []Choice{
+		{Number: 5, Text: "Check", Event: "check"},
+		{Number: 6, Text: "Status", Event: "status"},
+	}
+	if !slices.Equal(view.SharedChoices, wantShared) {
+		t.Fatalf("shared choices = %+v, want %+v", view.SharedChoices, wantShared)
 	}
 }
 

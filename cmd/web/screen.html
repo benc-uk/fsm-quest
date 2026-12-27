@@ -1,7 +1,7 @@
 <h1>{{.Title}}</h1>
 
-{{range $group, $labels := .Labels}}
-{{if eq $group "inventory"}}{{continue}}{{end}}
+{{range $group, $labels := .Labels}} {{if eq $group
+"inventory"}}{{continue}}{{end}}
 <dl class="labels">
   {{range $label, $value := $labels}}
   <div>
@@ -10,9 +10,7 @@
   </div>
   {{end}}
 </dl>
-{{end}}
-
-{{with .Labels.inventory}}
+{{end}} {{with .Labels.inventory}}
 <details id="inventory">
   <summary>
     <img src="/static/pack.svg" width="20" height="20" alt="" />
@@ -20,8 +18,7 @@
   </summary>
   {{$hasItems := false}}
   <dl class="labels">
-    {{range $label, $value := .}}
-    {{if eq $value "none" "0"}}{{continue}}{{end}}
+    {{range $label, $value := .}} {{if eq $value "none" "0"}}{{continue}}{{end}}
     {{$hasItems = true}}
     <div>
       <dt>{{$label}}:</dt>
@@ -29,11 +26,11 @@
     </div>
     {{end}}
   </dl>
-  {{if not $hasItems}}<p>Your pack is empty.</p>{{end}}
+  {{if not $hasItems}}
+  <p>Your pack is empty.</p>
+  {{end}}
 </details>
-{{end}}
-
-{{if .Notice}}
+{{end}} {{if .Notice}}
 <p>{{.Notice}}</p>
 {{end}} {{if .Result}}
 <div class="result">{{.Result}}</div>
@@ -60,8 +57,7 @@
     <img src="/static/footprints.svg" width="22" height="22" alt="Move:" />
     {{else}}
     <img src="/static/hand.svg" width="22" height="22" alt="Action:" />
-    {{end}}
-    {{.Text}}
+    {{end}} {{.Text}}
   </button>
   {{end}}
 </form>

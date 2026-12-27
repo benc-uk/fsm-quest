@@ -30,14 +30,32 @@ memory:
       provisions: Provisions
       potion: Potion
       potion_doses: Doses
+    stats:
+      skill: Skill
+      max_skill: Max Skill
+      stamina: Stamina
+      max_stamina: Max Stamina
+      luck: Luck
+      max_luck: Max Luck
+
+shared:
+  drink_fortune:
+    text: Drink Potion of Fortune
+    guard: "potion == 'Fortune' and potion_doses > 0"
+    set:
+      max_luck: "max_luck + 1"
+      luck: "max_luck + 1"
+      potion_doses: "potion_doses - 1"
+    result: Your Luck has been restored to {luck}. You have {potion_doses} doses remaining.
 
 states:
   character_creation:
     title: Character Creation
     text: |-
-      Skill (1d6 + 6) measures your fighting ability.
-      Stamina (2d6 + 12) determines how much damage you can take.
-      Luck (1d6 + 6) determines your chance of passing a Luck test. Each test costs one point.
+      You are about to create your character. You will roll for your Skill, Stamina, and Luck attributes.
+      - Skill (1d6 + 6) measures your fighting ability.
+      - Stamina (2d6 + 12) determines how much damage you can take.
+      - Luck (1d6 + 6) determines your chance of passing a Luck test. Each test costs one point.
     events:
       roll_attributes: &roll_attributes
         text: Roll for Skill, Stamina and Luck
@@ -83,9 +101,16 @@ states:
   causeway:
     title: The Low Tide Causeway
     text: |-
-      Skill: {skill}/{max_skill}   Stamina: {stamina}/{max_stamina}   Luck: {luck}/{max_luck}
-
       Fifty years ago the sea swallowed the village of Dunlin. Last night, for the first time since the flood, its bell rang.
 
       The tide has drawn back to reveal a cobbled road. A trail of wet footprints leads out of the sea and stops at your feet.
+    events:
+      follow_footprints:
+        text: Follow the wet footprints
+        target: seabed
+
+  seabed:
+    title: The Sunken Village
+    text: |-
+      You arrive at the seabed where the village of Dunlin once stood.
     events: {}

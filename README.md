@@ -36,7 +36,7 @@ possible roll, why the machine is still finite and why replaying the
 same choices no longer guarantees the same result.
 
 Run `make cli` to try [The Forgotten Kingdom V](data/adventure-5.yaml),
-or `go run ./cmd/web` and open [localhost:8080](http://localhost:8080).
+or `make web` and open [localhost:8080](http://localhost:8080).
 Use the Go toolchain in [go.mod](go.mod).
 
 ## From FSM to EFSM
@@ -149,8 +149,8 @@ flowchart TD
 - **[pkg/adventure](pkg/adventure/game.go) connects rules to narrative.**
   `BuildView` lists moves before local actions, ordered by event ID within
   each group. The web app uses footprints for moves and a hand for actions.
-  The CLI numbers the same list. Descriptions and labels come from the
-  [string store](pkg/adventure/string_store.go).
+  The CLI numbers shared actions after the local choices. Descriptions
+  and labels come from the [string store](pkg/adventure/string_store.go).
   `ExecuteChoice` sends the selected event to the machine. On success it
   looks up the result using the **source** state and renders it with the
   event's locals and **final** memory, even after an automatic redirect.
@@ -236,13 +236,22 @@ Phase 5 changes the YAML format and the Go API; older definitions are
 not compatible.
 
 The CLI takes a filename relative to [data/](data/) and numbers choices
-from 1. To experiment with your own definition, copy an example there and
-run `go run ./cmd/cli my-adventure.yaml`.
+from 1. Press `i` to show your inventory below the stats and shared actions
+at the end of the choice list. Press `i` again to hide both. Toggling the
+inventory doesn't take a turn or renumber local choices. Shared actions
+are selectable only while the inventory is open.
+Try `make cli ADVENTURE=adventure-6.yaml`, roll your scores, choose Fortune
+and press `i` at the causeway.
+
+To experiment with your own definition, copy an example into [data/](data/)
+and run `go run ./cmd/cli my-adventure.yaml`.
 
 <details>
 <summary>Definition rules</summary>
 
-- `initial` and every event's `target` must name a defined state.
+- `initial` and every local event's `target` must name a defined state.
+  Events under `shared` are available in non-terminal states when their
+  guards pass. Omitting a shared event's target keeps the current state.
   A state with `events: {}` is terminal. A state with transitions but
   none enabled is a deadlock, not an ending.
 - Declare each key once under `memory.strings` or `memory.integers`. Use
@@ -312,9 +321,12 @@ and effects.
 
 ### Compare the clients
 
-Run `make web` for development with Air, or `go run ./cmd/web` without
-live reload. Open [localhost:8080](http://localhost:8080). The web server
-loads [the Phase 5 adventure](data/adventure-5.yaml) and uses HTMX 4 from
+Run `make web` for development with Air. It defaults to
+[the Phase 5 adventure](data/adventure-5.yaml). Use `make web ADVENTURE=adventure-6.yaml`
+to select another file in [data/](data/). Without Air, pass the path directly:
+`go run ./cmd/web data/adventure-6.yaml`.
+
+Open [localhost:8080](http://localhost:8080). The web client uses HTMX 4 from
 a CDN. Each browser profile gets its own playthrough, identified by a random
 HTTP-only session cookie. Refreshing or opening another tab in the same
 profile continues that game. **Play again** asks for confirmation before

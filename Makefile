@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 
 ADVENTURE ?= adventure-5.yaml
+REPO_ROOT ?= $(CURDIR)
 
 .PHONY: help test cli map web
 
@@ -23,4 +24,5 @@ web: ## 🌐 Run the web server with Air hot restart
 		-build.cmd "go build -o ./.air-web/web ./cmd/web" \
 		-build.entrypoint ./.air-web/web \
 		-build.include_dir cmd/web,pkg,data \
-		-build.include_ext go,html,css,svg,yaml
+		-build.include_ext go,html,css,svg,yaml \
+		-- '"$(REPO_ROOT)/data/$(ADVENTURE)"'

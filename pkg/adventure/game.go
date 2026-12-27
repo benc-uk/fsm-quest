@@ -7,14 +7,15 @@ import (
 )
 
 type View struct {
-	Notice       string
-	Title        string
-	Text         string
-	Result       string
-	Descriptions []string
-	Choices      []Choice
-	Terminal     bool
-	Labels       map[string]map[string]string
+	Notice        string
+	Title         string
+	Text          string
+	Result        string
+	Descriptions  []string
+	Choices       []Choice
+	SharedChoices []Choice
+	Terminal      bool
+	Labels        map[string]map[string]string
 }
 
 type Choice struct {
@@ -26,40 +27,51 @@ type Choice struct {
 
 // BuildView constructs the view for the current state of the FSM, including choices, descriptions, and labels.
 // Previous result text can be passed to display the outcome of the last action.
-func BuildView(machine *fsm.FSM, store *StringStore, notice, result string) View {
+func BuildView(machine *fsm.FSM, stringStore *StringStore, notice, result string) View {
 	current := machine.Current()
-	events := machine.Events()
-	slices.Sort(events)
+	local, shared := machine.Events()
+	slices.Sort(local)
+	slices.Sort(shared)
 
-	// Prepare choices and descriptions for the current state
+	// Prepare choices and descriptions for all the available events
 	var moves, actions []Choice
+	var sharedChoices []Choice
 	var descriptions []string
-	for _, event := range events {
-		target, ok := current.Target(event)
-
-		choice := Choice{
-			Text:       interpolate(store.GetEventText(current, event), machine, nil, store),
-			Event:      event,
-			IsMovement: ok && target != current.Name,
+	makeChoice := func(event string) Choice {
+		if desc := stringStore.GetEventDescription(current, event); desc != "" {
+			descriptions = append(descriptions, interpolate(desc, machine, nil, stringStore))
 		}
+		return Choice{
+			Text:  interpolate(stringStore.GetEventText(current, event), machine, nil, stringStore),
+			Event: event,
+		}
+	}
+
+	for _, event := range local {
+		choice := makeChoice(event)
+		target, ok := current.Target(event)
+		choice.IsMovement = ok && target != current.Name
 		if choice.IsMovement {
 			moves = append(moves, choice)
 		} else {
 			actions = append(actions, choice)
 		}
-
-		if desc := store.GetEventDescription(current, event); desc != "" {
-			descriptions = append(descriptions, interpolate(desc, machine, nil, store))
-		}
 	}
 
+	// Shared actions follow the local menu so opening it never renumbers local choices.
 	choices := append(moves, actions...)
 	for i := range choices {
 		choices[i].Number = i + 1
 	}
+	for i, event := range shared {
+		choice := makeChoice(event)
+		choice.Number = len(choices) + i + 1
+		sharedChoices = append(sharedChoices, choice)
+	}
 
+	// Prepare labels for display, grouping them by their label group keys.
 	labels := make(map[string]map[string]string)
-	for labelGroupKey, labelSet := range store.memoryLabels {
+	for labelGroupKey, labelSet := range stringStore.labels {
 		labels[labelGroupKey] = make(map[string]string)
 		for subKey, subLabel := range labelSet {
 			v, ok := machine.Get(subKey)
@@ -76,14 +88,15 @@ func BuildView(machine *fsm.FSM, store *StringStore, notice, result string) View
 
 	// Build the screen for the current turn
 	screen := View{
-		Notice:       notice,
-		Title:        store.GetStateTitle(current),
-		Text:         interpolate(store.GetStateText(current), machine, nil, store),
-		Result:       result,
-		Descriptions: descriptions,
-		Choices:      choices,
-		Terminal:     current.IsTerminal(),
-		Labels:       labels,
+		Notice:        notice,
+		Title:         stringStore.GetStateTitle(current),
+		Text:          interpolate(stringStore.GetStateText(current), machine, nil, stringStore),
+		Result:        result,
+		Descriptions:  descriptions,
+		Choices:       choices,
+		SharedChoices: sharedChoices,
+		Terminal:      current.IsTerminal(),
+		Labels:        labels,
 	}
 
 	return screen

@@ -12,10 +12,11 @@ import (
 
 // FSM is the finite state machine structure that maintains the current runtime state, memory, and state definitions.
 type FSM struct {
-	current   State
-	memory    map[string]Value
-	states    map[string]State
-	automatic []Transition
+	current    State
+	memory     map[string]Value
+	states     map[string]State
+	automatics []Transition
+	shared     map[string]Transition
 }
 
 type State struct {
@@ -24,39 +25,49 @@ type State struct {
 }
 
 type Transition struct {
-	Target    string
-	GuardExpr *vm.Program
-	Set       map[string]*vm.Program
-	Let       map[string]*vm.Program
+	Target   string
+	GuardPgm *vm.Program
+	Set      map[string]*vm.Program
+	Let      map[string]*vm.Program
 }
 
-// Current returns the current state of the FSM.
+// Current returns the current `State` of the FSM.
 func (f *FSM) Current() State {
 	return f.current
 }
 
-// Events lists enabled events without evaluating locals or assignments.
-func (f *FSM) Events() []string {
-	events := []string{}
-
-	for e, t := range f.current.transitions {
-		enabled, err := f.enabled(t)
-		if err != nil {
-			log.Printf("FSM: guard for event %q in state %q: %v", e, f.current.Name, err)
-			continue
-		}
-		if enabled {
-			events = append(events, e)
-		}
+// Events returns the enabled local and shared events for the current state.
+func (f *FSM) Events() (local, shared []string) {
+	if f.current.IsTerminal() {
+		return nil, nil
 	}
 
-	return events
+	// Inner function to determine enabled events from a set of transitions
+	enabledEvents := func(transitions map[string]Transition) []string {
+		var events []string
+
+		for event, t := range transitions {
+			enabled, err := f.enabled(t)
+			if err != nil {
+				log.Printf("FSM: guard for event %q: %v", event, err)
+				continue
+			}
+
+			if enabled {
+				events = append(events, event)
+			}
+		}
+
+		return events
+	}
+
+	return enabledEvents(f.current.transitions), enabledEvents(f.shared)
 }
 
 // Execute returns the event's locals on success. On failure it returns nil, false
 // and leaves both the control state and memory unchanged.
 func (f *FSM) Execute(action string) (map[string]any, bool) {
-	trans, ok := f.current.resolve(action)
+	trans, ok := f.resolve(action)
 	if !ok {
 		return nil, false
 	}
@@ -78,19 +89,19 @@ func (f *FSM) Execute(action string) (map[string]any, bool) {
 	// Each non-empty assignment set writes to a new map, never the original.
 	working := *f
 
-	letEnv := make(map[string]any)
-	if !working.runLetPrograms(trans.Let, letEnv) {
+	locals, ok := working.runLetPrograms(trans.Let)
+	if !ok {
 		return nil, false
 	}
 
-	if !working.runSetPrograms(trans.Set, letEnv) {
+	if !working.runSetPrograms(trans.Set, locals) {
 		return nil, false
 	}
 
 	working.current = nextState
 
 	// After executing the transition, check for any automatic transitions that are enabled and apply them
-	for i, auto := range working.automatic {
+	for i, auto := range working.automatics {
 		enabled, err := working.enabled(auto)
 		if err != nil {
 			log.Printf("FSM: guard for automatic transition %d in state %q: %v", i, working.current.Name, err)
@@ -113,7 +124,7 @@ func (f *FSM) Execute(action string) (map[string]any, bool) {
 	f.memory = working.memory
 	f.current = working.current
 
-	return letEnv, true
+	return locals, true
 }
 
 // IsTerminal returns true if the state has no outgoing transitions.
@@ -131,27 +142,42 @@ func (f *FSM) Get(key string) (Value, bool) {
 
 // Target returns the authored destination, without checking guards or automatic redirects.
 func (s State) Target(event string) (string, bool) {
-	trans, ok := s.resolve(event)
+	trans, ok := s.transitions[event]
 	return trans.Target, ok
 }
 
 // ==== private helper functions ====
 
 func (f *FSM) enabled(trans Transition) (bool, error) {
-	if trans.GuardExpr == nil {
+	if trans.GuardPgm == nil {
 		return true, nil
 	}
-	result, err := vm.Run(trans.GuardExpr, exprEnv(f.memory))
+
+	result, err := vm.Run(trans.GuardPgm, exprEnv(f.memory))
 	if err != nil {
 		return false, err
 	}
+
 	return result.(bool), nil
 }
 
-// resolve finds the transition corresponding to the given action in the state.
-func (s *State) resolve(action string) (Transition, bool) {
-	next, ok := s.transitions[action]
-	return next, ok
+// resolve finds the transition corresponding to the given action in the state or shared transitions.
+func (f *FSM) resolve(event string) (Transition, bool) {
+	if f.current.IsTerminal() {
+		return Transition{}, false
+	}
+
+	if t, ok := f.current.transitions[event]; ok {
+		return t, true
+	}
+
+	// Shared events implicitly target the current state if no explicit target is set.
+	t, ok := f.shared[event]
+	if ok && t.Target == "" {
+		t.Target = f.current.Name
+	}
+
+	return t, ok
 }
 
 // runSetPrograms evaluates and applies the expressions for the given programs.
@@ -208,9 +234,11 @@ func (f *FSM) runSetPrograms(programs map[string]*vm.Program, localEnv map[strin
 }
 
 // Locals share one pre-transition environment and cannot read one another.
-func (f *FSM) runLetPrograms(programs map[string]*vm.Program, output map[string]any) bool {
+func (f *FSM) runLetPrograms(programs map[string]*vm.Program) (map[string]any, bool) {
+	locals := make(map[string]any)
+
 	if len(programs) == 0 {
-		return true
+		return locals, true
 	}
 	env := exprEnvWithFunctions(f.memory)
 
@@ -218,12 +246,13 @@ func (f *FSM) runLetPrograms(programs map[string]*vm.Program, output map[string]
 		res, err := vm.Run(pgm, env)
 		if err != nil {
 			log.Printf("FSM: failed to evaluate let expression for key %q: %v", key, err)
-			return false
+			return nil, false
 		}
 
-		output[key] = res
+		locals[key] = res
 	}
-	return true
+
+	return locals, true
 }
 
 // Runtime expr environment for guard expressions

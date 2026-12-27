@@ -20,13 +20,17 @@ func interpolate(text string, machine *fsm.FSM, locals map[string]any, stringSto
 	if !placeholder.MatchString(text) {
 		return text
 	}
+
+	// TODO: Factor this out somehow, maybe into a helper that builds the environment map for interpolation
 	env := make(map[string]any, len(stringStore.memoryKeys)+len(locals))
+
 	maps.Copy(env, locals)
 	for _, key := range stringStore.memoryKeys {
 		v, ok := machine.Get(key)
 		if !ok {
 			continue
 		}
+
 		switch v.Kind {
 		case fsm.IntKind:
 			env[key] = v.Int

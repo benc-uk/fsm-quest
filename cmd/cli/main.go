@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"text/template"
@@ -16,6 +17,21 @@ import (
 
 //go:embed screen.tmpl
 var screenTemplate string
+
+type CliView struct {
+	adventure.View
+	InventoryOpen bool
+}
+
+func (v CliView) InventoryItems() map[string]string {
+	items := make(map[string]string)
+	for label, value := range v.Labels["inventory"] {
+		if value != "none" && value != "0" {
+			items[label] = value
+		}
+	}
+	return items
+}
 
 func main() {
 	if len(os.Args) < 2 {
@@ -52,9 +68,10 @@ func play(machine *fsm.FSM, store *adventure.StringStore, in io.Reader, out io.W
 	scanner := bufio.NewScanner(in)
 	notice := fmt.Sprintf("Welcome to '%s'", store.Get("title"))
 	result := ""
+	var cliScreen CliView
 
 	for {
-		screen := adventure.BuildView(machine, store, notice, result)
+		cliScreen.View = adventure.BuildView(machine, store, notice, result)
 
 		// Clear screen
 		if _, err := fmt.Fprint(out, ClearScreen); err != nil {
@@ -62,13 +79,13 @@ func play(machine *fsm.FSM, store *adventure.StringStore, in io.Reader, out io.W
 		}
 
 		// Render the screen to the output writer
-		err := tmpl.Execute(out, screen)
+		err := tmpl.Execute(out, cliScreen)
 		if err != nil {
 			return fmt.Errorf("executing template: %w", err)
 		}
 
 		// If the current state is terminal, end the game
-		if screen.Terminal {
+		if cliScreen.Terminal {
 			return nil
 		}
 
@@ -85,22 +102,28 @@ func play(machine *fsm.FSM, store *adventure.StringStore, in io.Reader, out io.W
 			return err
 		}
 
-		text := strings.TrimSpace(scanner.Text())
-		if text == "" {
+		input := strings.TrimSpace(scanner.Text())
+		if input == "" {
 			continue
 		}
 
 		// Handle special commands like "help" or "exit"
-		switch text {
+		switch strings.ToLower(input) {
 		case "h", "?", "help":
-			fmt.Printf(ClearScreen)
-			fmt.Println("Enter the number of your chosen action.")
+			notice = "Enter a choice number, I to toggle inventory and actions, or Q to quit."
 			continue
 		case "x", "exit", "q", "quit":
 			return nil
+		case "i", "inventory", "inv":
+			cliScreen.InventoryOpen = !cliScreen.InventoryOpen
+			continue
 		}
 
-		choice, ok := selectChoice(text, screen.Choices)
+		choices := cliScreen.Choices
+		if cliScreen.InventoryOpen {
+			choices = slices.Concat(choices, cliScreen.SharedChoices)
+		}
+		choice, ok := selectChoice(input, choices)
 		if ok {
 			result, ok = adventure.ExecuteChoice(machine, store, choice)
 		}

@@ -16,6 +16,7 @@ type Definition struct {
 	States    map[string]StateDefinition
 	Memory    map[string]Value
 	Automatic []TransitionDefinition
+	Shared    map[string]TransitionDefinition
 }
 
 // StateDefinition represents the structure used to define a state, including its transitions.
@@ -24,11 +25,19 @@ type StateDefinition struct {
 }
 
 type TransitionDefinition struct {
-	Target    string
-	Set       map[string]string
-	Let       map[string]string
-	GuardExpr string
+	Target string
+	Set    map[string]string
+	Let    map[string]string
+	Guard  string
 }
+
+type transitionKind int
+
+const (
+	localEvent transitionKind = iota
+	sharedEvent
+	automaticRule
+)
 
 // Which built-in functions are allowed in expr expressions
 var allowedBuiltins = []string{
@@ -46,32 +55,41 @@ func NewFSM(def Definition) (*FSM, error) {
 	functionEnv := exprEnvWithFunctions(memMap)
 	stateMap := make(map[string]State)
 
-	for name, stateDefs := range def.States {
+	compileTransition := func(td TransitionDefinition, kind transitionKind) (Transition, error) {
+		if err := def.validateTransition(td, kind); err != nil {
+			return Transition{}, err
+		}
+
+		return td.compile(memoryEnv, functionEnv)
+	}
+
+	for name, stateDef := range def.States {
 		if name == "" {
 			return nil, fmt.Errorf("state name cannot be empty")
 		}
 
-		if stateDefs.Transitions == nil {
+		if stateDef.Transitions == nil {
 			return nil, fmt.Errorf("transitions map cannot be nil")
 		}
 
-		transSet := make(map[string]Transition)
-		for event, transDef := range stateDefs.Transitions {
-			if err := def.validateTransition(transDef, false); err != nil {
+		trans := make(map[string]Transition)
+		for event, td := range stateDef.Transitions {
+			// Check for any collisions with shared event names
+			if _, exists := def.Shared[event]; exists {
+				return nil, fmt.Errorf("event %q in state %q collides with shared event", event, name)
+			}
+
+			t, err := compileTransition(td, localEvent)
+			if err != nil {
 				return nil, fmt.Errorf("event %q in state %q: %w", event, name, err)
 			}
 
-			t, err := transDef.compile(memoryEnv, functionEnv)
-			if err != nil {
-				return nil, fmt.Errorf("event %q in state %q: failed to compile transition: %w", event, name, err)
-			}
-
-			transSet[event] = t
+			trans[event] = t
 		}
 
 		stateMap[name] = State{
 			Name:        name,
-			transitions: transSet,
+			transitions: trans,
 		}
 	}
 
@@ -79,25 +97,32 @@ func NewFSM(def Definition) (*FSM, error) {
 		return nil, fmt.Errorf("initial state not found in state definitions")
 	}
 
-	autoMap := []Transition{}
+	// Compile shared transitions
+	shared := make(map[string]Transition)
+	for name, transDef := range def.Shared {
+		t, err := compileTransition(transDef, sharedEvent)
+		if err != nil {
+			return nil, fmt.Errorf("shared transition %q: %w", name, err)
+		}
+		shared[name] = t
+	}
+
+	// Compile automatic transitions
+	autos := []Transition{}
 	for i, autoDef := range def.Automatic {
-		if err := def.validateTransition(autoDef, true); err != nil {
+		t, err := compileTransition(autoDef, automaticRule)
+		if err != nil {
 			return nil, fmt.Errorf("automatic transition %d: %w", i, err)
 		}
-
-		t, err := autoDef.compile(memoryEnv, functionEnv)
-		if err != nil {
-			return nil, fmt.Errorf("automatic transition %d: failed to compile: %w", i, err)
-		}
-
-		autoMap = append(autoMap, t)
+		autos = append(autos, t)
 	}
 
 	return &FSM{
-		current:   stateMap[def.Initial],
-		states:    stateMap,
-		memory:    memMap,
-		automatic: autoMap,
+		current:    stateMap[def.Initial],
+		states:     stateMap,
+		memory:     memMap,
+		automatics: autos,
+		shared:     shared,
 	}, nil
 }
 
@@ -127,18 +152,17 @@ func newMemory(initialVals map[string]Value) (map[string]Value, error) {
 	return memory, nil
 }
 
-func (d Definition) validateTransition(trans TransitionDefinition, automatic bool) error {
-	if automatic && len(trans.Let) != 0 {
-		return fmt.Errorf("only ordinary events can declare locals")
+func (d Definition) validateTransition(trans TransitionDefinition, kind transitionKind) error {
+	if kind == automaticRule && len(trans.Let) != 0 {
+		return fmt.Errorf("automatic transitions cannot declare locals")
 	}
 
-	// Validate target
 	if trans.Target == "" {
-		if !automatic {
+		if kind == localEvent {
 			return fmt.Errorf("transition requires a target")
 		}
 
-		if len(trans.Set) == 0 {
+		if kind == automaticRule && len(trans.Set) == 0 {
 			return fmt.Errorf("automatic transition requires a target or assignments")
 		}
 	} else if _, exists := d.States[trans.Target]; !exists {
@@ -151,9 +175,9 @@ func (d Definition) validateTransition(trans TransitionDefinition, automatic boo
 func (t TransitionDefinition) compile(memoryEnv, functionEnv map[string]any) (Transition, error) {
 	// Compile the guard expression if provided
 	var guardExpr *vm.Program
-	if t.GuardExpr != "" {
+	if t.Guard != "" {
 		var err error
-		guardExpr, err = expr.Compile(t.GuardExpr, exprOptions(memoryEnv, expr.AsBool())...)
+		guardExpr, err = expr.Compile(t.Guard, exprOptions(memoryEnv, expr.AsBool())...)
 
 		if err != nil {
 			return Transition{}, fmt.Errorf("failed to compile guard expression: %w", err)
@@ -206,10 +230,10 @@ func (t TransitionDefinition) compile(memoryEnv, functionEnv map[string]any) (Tr
 	}
 
 	return Transition{
-		Target:    t.Target,
-		Set:       setPgms,
-		Let:       letPgms,
-		GuardExpr: guardExpr,
+		Target:   t.Target,
+		Set:      setPgms,
+		Let:      letPgms,
+		GuardPgm: guardExpr,
 	}, nil
 }
 

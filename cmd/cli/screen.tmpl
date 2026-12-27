@@ -8,13 +8,10 @@
 {{if eq $group "inventory"}}{{continue}}{{end -}}
 {{range $key, $value := $labels}}{{$key | light_grey}}:{{$value | orange}} {{end}}
 {{end -}}
-{{$hasItems := false -}}
-{{range $key, $value := .Labels.inventory -}}
-{{if eq $value "none" "0"}}{{continue}}{{end -}}
-{{$hasItems = true -}}
-{{$key | light_grey}}:{{$value | dark_grey}} {{end}}
-{{if $hasItems}}
-{{end -}}
+{{if and .InventoryOpen (not .Terminal) -}}
+{{"Inventory:" | bold}} {{range $key, $value := .InventoryItems -}}
+{{$key | light_grey}}:{{$value | dark_grey}} {{else}}Your pack is empty.{{end}}
+{{end}}
 {{if .Result -}}
 {{.Result | magenta}}
 
@@ -30,5 +27,10 @@
 {{$icon := "✋" -}}
 {{if .IsMovement}}{{$icon = "👣"}}{{end -}}
 {{printf "  %d: %s %s" .Number $icon .Text | cyan}}
+{{end -}}
+{{if .InventoryOpen -}}
+{{range .SharedChoices -}}
+{{printf "  %d: ⭐ %s" .Number .Text | cyan}}
+{{end -}}
 {{end}}
 {{"What will you do? " | yellow}}{{end -}}

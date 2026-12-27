@@ -45,7 +45,7 @@ func TestFSMTransitions(t *testing.T) {
 		if state.Name != step.wantState {
 			t.Fatalf("after %q: state = %q, want %q", step.event, state.Name, step.wantState)
 		}
-		events := machine.Events()
+		events, _ := machine.Events()
 		slices.Sort(events)
 		if !slices.Equal(events, step.wantEvents) {
 			t.Fatalf("state %q: events = %v, want %v", state.Name, events, step.wantEvents)
@@ -63,6 +63,7 @@ func TestFSMTransitions(t *testing.T) {
 func TestNewFSMAcceptsTerminalInitialState(t *testing.T) {
 	machine, err := fsm.NewFSM(fsm.Definition{
 		Initial: "done",
+		Shared:  map[string]fsm.TransitionDefinition{"wait": {}},
 		States: map[string]fsm.StateDefinition{
 			"done": {Transitions: map[string]fsm.TransitionDefinition{}},
 		},
@@ -73,8 +74,8 @@ func TestNewFSMAcceptsTerminalInitialState(t *testing.T) {
 	if state := machine.Current(); state.Name != "done" || !state.IsTerminal() {
 		t.Fatalf("expected to start in terminal state done, got %+v", state)
 	}
-	if events := machine.Events(); len(events) != 0 {
-		t.Fatalf("terminal state advertised events: %v", events)
+	if local, shared := machine.Events(); len(local) != 0 || len(shared) != 0 {
+		t.Fatalf("terminal state advertised events: local %v, shared %v", local, shared)
 	}
 }
 

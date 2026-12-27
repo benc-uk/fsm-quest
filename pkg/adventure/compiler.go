@@ -12,7 +12,8 @@ import (
 // Compile loads the parsed adventure definition into an FSM and a string store.
 // This keeps the narrative text separate from the FSM transitions, allowing for easy retrieval of story content while maintaining the FSM logic.
 func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
-	store := NewStringStore()
+	stringStore := NewStringStore()
+
 	fsmDef := fsm.Definition{
 		Initial:   definition.Initial,
 		States:    map[string]fsm.StateDefinition{},
@@ -20,7 +21,7 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 		Automatic: []fsm.TransitionDefinition{},
 	}
 
-	store.set("title", definition.Title)
+	stringStore.set("title", definition.Title)
 
 	// Handle string memory values from the adventure definition
 	for key, value := range definition.Memory.Strings {
@@ -57,59 +58,87 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 		}
 	}
 
+	// Handle label memory values from the adventure definition, these are narrative only
+	// They are grouped as a map of maps
 	for group, labels := range definition.Memory.Labels {
 		if len(labels) == 0 {
 			return nil, nil, fmt.Errorf("label group %q has no labels", group)
 		}
+
 		seen := make(map[string]bool)
+
 		for key, label := range labels {
 			if _, exists := fsmDef.Memory[key]; !exists {
 				return nil, nil, fmt.Errorf("undefined memory key %q for label group %q", key, group)
 			}
+
 			if strings.TrimSpace(label) == "" {
 				return nil, nil, fmt.Errorf("empty label for memory key %q in group %q", key, group)
 			}
+
 			if seen[label] {
 				return nil, nil, fmt.Errorf("duplicate label %q in group %q", label, group)
 			}
+
 			seen[label] = true
 		}
-		store.memoryLabels[group] = maps.Clone(labels)
+
+		stringStore.labels[group] = maps.Clone(labels)
 	}
 
-	store.memoryKeys = slices.Collect(maps.Keys(fsmDef.Memory))
+	// We hold all the available memory keys for easy reference, used only by interpolation functions
+	stringStore.memoryKeys = slices.Collect(maps.Keys(fsmDef.Memory))
 
-	// Populate the FSM states and transitions based on the adventure definition
-	for stateName, state := range definition.States {
-		fsmTransitions := map[string]fsm.TransitionDefinition{}
+	// Inner closure to compile events for a given state
+	compileEvents := func(stateName string, events map[string]eventDefinition) (map[string]fsm.TransitionDefinition, error) {
+		transitions := make(map[string]fsm.TransitionDefinition)
 
-		// Extract narrative for the state
-		store.set(stateName+".title", state.Title)
-		store.set(stateName+".text", state.Text)
-
-		// Extract events for the pure FSM state
-		for eventName, eventDef := range state.Events {
-			store.set(stateName+".events."+eventName, eventDef.Text)
-			store.set(stateName+".events."+eventName+".result", eventDef.Result)
-			store.set(stateName+".events."+eventName+".description", eventDef.Description)
-
-			// Compile the transition for the FSM
-			compiledTransition := makeTransition(eventDef.Target, eventDef.Guard, eventDef.Set, eventDef.Let)
+		for eventName, eventDef := range events {
+			stringStore.set(stateName+".events."+eventName, eventDef.Text)
+			stringStore.set(stateName+".events."+eventName+".result", eventDef.Result)
+			stringStore.set(stateName+".events."+eventName+".description", eventDef.Description)
 
 			if eventDef.Once {
-				err := parseOnceGuardKey(stateName, eventName, &compiledTransition, fsmDef.Memory)
+				err := applyOnce(stateName, eventName, &eventDef.TransitionDefinition, fsmDef.Memory)
 				if err != nil {
-					return nil, nil, fmt.Errorf("state %s, event %s: %w", stateName, eventName, err)
+					return nil, fmt.Errorf("state %s, event %s: %w", stateName, eventName, err)
 				}
 			}
 
-			fsmTransitions[eventName] = compiledTransition
+			// Copy in the transition definition from the YAML source into the FSM transitions map
+			transitions[eventName] = eventDef.TransitionDefinition
+		}
+
+		return transitions, nil
+	}
+
+	// Populate the FSM states and transitions based on the adventure definition
+	for stateName, state := range definition.States {
+		if stateName == "__shared__" {
+			return nil, nil, fmt.Errorf("state name cannot be __shared__")
+		}
+
+		// Extract narrative for the state
+		stringStore.set(stateName+".title", state.Title)
+		stringStore.set(stateName+".text", state.Text)
+
+		trans, err := compileEvents(stateName, state.Events)
+		if err != nil {
+			return nil, nil, err
 		}
 
 		fsmDef.States[stateName] = fsm.StateDefinition{
-			Transitions: fsmTransitions,
+			Transitions: trans,
 		}
 	}
+
+	// Shared events
+	shared, err := compileEvents("__shared__", definition.Shared)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	fsmDef.Shared = shared
 
 	// Automatic transitions
 	for i, auto := range definition.Automatic {
@@ -117,16 +146,14 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 			return nil, nil, fmt.Errorf("automatic transition must have either a target or set")
 		}
 
-		compiledTransition := makeTransition(auto.Target, auto.Guard, auto.Set, nil)
-
 		if auto.Once {
-			err := parseOnceGuardKey("__auto__", fmt.Sprintf("%d", i), &compiledTransition, fsmDef.Memory)
+			err := applyOnce("__auto__", fmt.Sprintf("%d", i), &auto.TransitionDefinition, fsmDef.Memory)
 			if err != nil {
 				return nil, nil, fmt.Errorf("automatic transition: %w", err)
 			}
 		}
 
-		fsmDef.Automatic = append(fsmDef.Automatic, compiledTransition)
+		fsmDef.Automatic = append(fsmDef.Automatic, auto.TransitionDefinition)
 	}
 
 	machine, err := fsm.NewFSM(fsmDef)
@@ -134,34 +161,26 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 		return nil, nil, err
 	}
 
-	return machine, store, nil
-}
-
-func makeTransition(target string, guardInput string, setInput map[string]string, letInput map[string]string) fsm.TransitionDefinition {
-	setMap := make(map[string]string)
-	maps.Copy(setMap, setInput)
-
-	return fsm.TransitionDefinition{
-		Target:    target,
-		GuardExpr: guardInput,
-		Set:       setMap,
-		Let:       letInput,
-	}
+	return machine, stringStore, nil
 }
 
 // Handle the "once" property for the event, using special hidden guard keys & memory
-func parseOnceGuardKey(stateName, eventName string, tran *fsm.TransitionDefinition, mem map[string]fsm.Value) error {
+func applyOnce(stateName, eventName string, tran *fsm.TransitionDefinition, mem map[string]fsm.Value) error {
 	// Mark the transition as one-time by adding a guard that checks if it has already occurred
 	guardKey := "__once__" + stateName + "." + eventName
 
 	// Build a guard expression for the "once" condition
-	if tran.GuardExpr == "" {
-		tran.GuardExpr = fmt.Sprintf("$env[%q] == 0", guardKey)
+	if tran.Guard == "" {
+		tran.Guard = fmt.Sprintf("$env[%q] == 0", guardKey)
 	} else {
-		tran.GuardExpr = "(" + tran.GuardExpr + ") && " + fmt.Sprintf("$env[%q] == 0", guardKey)
+		tran.Guard = "(" + tran.Guard + ") && " + fmt.Sprintf("$env[%q] == 0", guardKey)
 	}
 
-	tran.Set[guardKey] = "1"
+	// Need to copy the existing set map and add the guard key to it
+	set := make(map[string]string, len(tran.Set)+1)
+	maps.Copy(set, tran.Set)
+	set[guardKey] = "1"
+	tran.Set = set
 
 	// Add the guard key to memory
 	if _, exists := mem[guardKey]; !exists {

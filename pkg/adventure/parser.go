@@ -2,6 +2,7 @@ package adventure
 
 import (
 	"fmt"
+	"fsm-quest/pkg/fsm"
 	"io"
 	"os"
 
@@ -14,6 +15,7 @@ type AdventureDefinition struct {
 	States    map[string]stateDefinition `yaml:"states"`
 	Memory    memoryDefinition           `yaml:"memory"`
 	Automatic []automaticDefinition      `yaml:"automatic"`
+	Shared    map[string]eventDefinition `yaml:"shared"`
 }
 
 type memoryDefinition struct {
@@ -48,21 +50,19 @@ type stateDefinition struct {
 }
 
 type eventDefinition struct {
-	Text        string            `yaml:"text"`
-	Result      string            `yaml:"result"`
-	Description string            `yaml:"description"`
-	Target      string            `yaml:"target"`
-	Set         map[string]string `yaml:"set"`
-	Let         map[string]string `yaml:"let"`
-	Guard       string            `yaml:"guard"`
-	Once        bool              `yaml:"once"`
+	// FSM-specific transition definition fields
+	fsm.TransitionDefinition `yaml:",inline"`
+
+	// Human-readable narrative fields for the event
+	Text        string `yaml:"text"`
+	Result      string `yaml:"result"`
+	Description string `yaml:"description"`
+	Once        bool   `yaml:"once"`
 }
 
 type automaticDefinition struct {
-	Target string            `yaml:"target"`
-	Set    map[string]string `yaml:"set"`
-	Guard  string            `yaml:"guard"`
-	Once   bool              `yaml:"once"`
+	fsm.TransitionDefinition `yaml:",inline"`
+	Once                     bool `yaml:"once"`
 }
 
 func ParseYAML(filename string) (*AdventureDefinition, error) {
