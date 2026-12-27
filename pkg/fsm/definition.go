@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/expr-lang/expr"
 	"github.com/expr-lang/expr/vm"
@@ -77,6 +78,11 @@ func NewFSM(def Definition) (*FSM, error) {
 			// Check for any collisions with shared event names
 			if _, exists := def.Shared[event]; exists {
 				return nil, fmt.Errorf("event %q in state %q collides with shared event", event, name)
+			}
+
+			// Target defaults to the current state if not specified
+			if td.Target == "" {
+				td.Target = name
 			}
 
 			t, err := compileTransition(td, localEvent)
@@ -158,15 +164,18 @@ func (d Definition) validateTransition(trans TransitionDefinition, kind transiti
 	}
 
 	if trans.Target == "" {
-		if kind == localEvent {
-			return fmt.Errorf("transition requires a target")
-		}
-
 		if kind == automaticRule && len(trans.Set) == 0 {
 			return fmt.Errorf("automatic transition requires a target or assignments")
 		}
 	} else if _, exists := d.States[trans.Target]; !exists {
-		return fmt.Errorf("undefined target state %q", trans.Target)
+		if strings.HasPrefix(trans.Target, "$") {
+			memKey := trans.Target[1:]
+			if val, ok := d.Memory[memKey]; !ok || val.Kind != StringKind {
+				return fmt.Errorf("undefined memory key %q for dynamic target", memKey)
+			}
+		} else {
+			return fmt.Errorf("undefined target state %q", trans.Target)
+		}
 	}
 
 	return nil

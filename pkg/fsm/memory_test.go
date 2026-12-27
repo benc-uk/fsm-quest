@@ -179,8 +179,8 @@ func TestFSMRollsBackFailedAutomaticAssignment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if locals, ok := machine.Execute("start"); ok || locals != nil {
-		t.Fatalf("failed turn returned locals = %v, success = %t", locals, ok)
+	if result, ok := machine.Execute("start"); ok || !reflect.DeepEqual(result, ExecutionResult{}) {
+		t.Fatalf("failed turn returned result = %+v, success = %t", result, ok)
 	}
 	if machine.Current().Name != "idle" || !reflect.DeepEqual(machine.memory, memory) {
 		t.Fatalf("failed automatic did not roll back the turn: %s, %v", machine.Current().Name, machine.memory)
@@ -188,8 +188,9 @@ func TestFSMRollsBackFailedAutomaticAssignment(t *testing.T) {
 	if _, ok := machine.Execute("enable"); !ok {
 		t.Fatal("could not set a nonzero divisor")
 	}
-	if locals, ok := machine.Execute("start"); !ok || locals["nextCount"] != 1 {
-		t.Fatalf("retry returned locals = %v, success = %t", locals, ok)
+	result, ok := machine.Execute("start")
+	if !ok || result.Locals["nextCount"] != 1 || !slices.Equal(result.Automatics, []int{0, 1}) {
+		t.Fatalf("retry returned result = %+v, success = %t", result, ok)
 	}
 	if _, ok := machine.Get("nextCount"); ok {
 		t.Fatal("transition local persisted in memory")
@@ -221,8 +222,9 @@ func TestAutomaticGuardErrorRollsBackTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if locals, ok := machine.Execute("start"); ok || locals != nil || machine.Current().Name != "idle" || !reflect.DeepEqual(machine.memory, def.Memory) {
-		t.Fatalf("failed guard committed part of the turn: %s, %v, %v", machine.Current().Name, machine.memory, locals)
+	result, ok := machine.Execute("start")
+	if ok || !reflect.DeepEqual(result, ExecutionResult{}) || machine.Current().Name != "idle" || !reflect.DeepEqual(machine.memory, def.Memory) {
+		t.Fatalf("failed guard committed part of the turn: %s, %v, %+v", machine.Current().Name, machine.memory, result)
 	}
 }
 
@@ -244,12 +246,12 @@ func TestRandomLocalAndAutomaticAssignment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	locals, ok := machine.Execute("sample")
-	roll, isInt := locals["roll"].(int)
+	result, ok := machine.Execute("sample")
+	roll, isInt := result.Locals["roll"].(int)
 	if !ok || !isInt || roll < 1 || roll > 6 || machine.memory["count"].Int != roll || machine.memory["copy"].Int != roll {
-		t.Fatalf("expected one shared die result: locals %v, memory %v", locals, machine.memory)
+		t.Fatalf("expected one shared die result: locals %v, memory %v", result.Locals, machine.memory)
 	}
-	if locals, ok := machine.Execute("bad"); ok || locals != nil || machine.memory["count"].Int != roll {
+	if result, ok := machine.Execute("bad"); ok || !reflect.DeepEqual(result, ExecutionResult{}) || machine.memory["count"].Int != roll {
 		t.Fatal("an invalid random range must not commit the turn")
 	}
 }

@@ -62,7 +62,8 @@ type eventDefinition struct {
 
 type automaticDefinition struct {
 	fsm.TransitionDefinition `yaml:",inline"`
-	Once                     bool `yaml:"once"`
+	Once                     bool   `yaml:"once"`
+	Result                   string `yaml:"result"`
 }
 
 func ParseYAML(filename string) (*AdventureDefinition, error) {

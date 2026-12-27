@@ -33,6 +33,17 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 			return nil, nil, fmt.Errorf("string memory key %q has no initial value", key)
 		}
 
+		// $states is a special reserved value indicating all possible states in the FSM
+		if slices.Contains(value.Values, "$states") {
+			for stateName := range definition.States {
+				if !slices.Contains(value.Values, stateName) {
+					value.Values = append(value.Values, stateName)
+				}
+			}
+			// Remove the $states placeholder after expanding it
+			value.Values = slices.Delete(value.Values, slices.Index(value.Values, "$states"), 1)
+		}
+
 		fsmDef.Memory[key] = fsm.Value{
 			Kind:   fsm.StringKind,
 			String: *value.Initial,
@@ -151,6 +162,10 @@ func Compile(definition *AdventureDefinition) (*fsm.FSM, *StringStore, error) {
 			if err != nil {
 				return nil, nil, fmt.Errorf("automatic transition: %w", err)
 			}
+		}
+
+		if auto.Result != "" {
+			stringStore.set("__auto__."+fmt.Sprintf("%d", i)+".result", auto.Result)
 		}
 
 		fsmDef.Automatic = append(fsmDef.Automatic, auto.TransitionDefinition)

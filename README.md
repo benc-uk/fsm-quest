@@ -151,9 +151,9 @@ flowchart TD
   each group. The web app uses footprints for moves and a hand for actions.
   The CLI numbers shared actions after the local choices. Descriptions
   and labels come from the [string store](pkg/adventure/string_store.go).
-  `ExecuteChoice` sends the selected event to the machine. On success it
-  looks up the result using the **source** state and renders it with the
-  event's locals and **final** memory, even after an automatic redirect.
+  `ExecuteChoice` looks up the event result using the **source** state,
+  then appends results from fired automatic rules in order, skipping empty
+  messages. It renders the text with the event's locals and **final** memory.
 - **[cmd/cli](cmd/cli/main.go) and [cmd/web](cmd/web/main.go) present the
   same turn.** One maps a menu number to an event ID. The other submits
   the ID from a button. Neither decides whether the event is legal.
@@ -240,8 +240,10 @@ from 1. Press `i` to show your inventory below the stats and shared actions
 at the end of the choice list. Press `i` again to hide both. Toggling the
 inventory doesn't take a turn or renumber local choices. Shared actions
 are selectable only while the inventory is open.
-Try `make cli ADVENTURE=adventure-6.yaml`, roll your scores, choose Fortune
-and press `i` at the causeway.
+
+[Adventure 6](data/adventure-6.yaml) is a design draft, not a playable demo.
+It uses the proposed [procedures and sequences](docs/procedures-and-sequences.md)
+syntax, which the parser doesn't support yet.
 
 To experiment with your own definition, copy an example into [data/](data/)
 and run `go run ./cmd/cli my-adventure.yaml`.
@@ -249,9 +251,10 @@ and run `go run ./cmd/cli my-adventure.yaml`.
 <details>
 <summary>Definition rules</summary>
 
-- `initial` and every local event's `target` must name a defined state.
-  Events under `shared` are available in non-terminal states when their
-  guards pass. Omitting a shared event's target keeps the current state.
+- `initial` must name a defined state. A `target` can name a state or
+  reference a string memory key (`$destination`), read before that rule's
+  assignments. Omitting the target keeps the current state. Events under
+  `shared` are available in non-terminal states when their guards pass.
   A state with `events: {}` is terminal. A state with transitions but
   none enabled is a deadlock, not an ending.
 - Declare each key once under `memory.strings` or `memory.integers`. Use
@@ -278,10 +281,11 @@ and run `go run ./cmd/cli my-adventure.yaml`.
   both. Each sees earlier writes. There is one pass after the event, no
   automatic locals, and the last matching target wins. Use `once: true`
   on an event or automatic rule to allow only one successful use per game.
-- State `text` appears on every visit. Event `text` labels a choice,
-  `description` appears while it is enabled and `result` appears once
-  after it executes. These fields support `{expression}` over authored
-  memory. Only `result` also sees event locals. Titles are literal.
+- State `title` and `text` appear on every visit. Event `text` labels a
+  choice and `description` appears while it is enabled. The event and
+  any automatic rules that fire can each supply a `result` shown once
+  after the turn. These fields support `{expression}` over authored
+  memory. Only `result` also sees event locals.
 
 </details>
 

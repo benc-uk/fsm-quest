@@ -2,6 +2,11 @@
 
 **25 December 2026 | Investigation and handoff | Phase 5 working tree**
 
+**Follow-up, 27 December:** see [Procedures and sequences](procedures-and-sequences.md)
+for the current working-tree status, proposed authoring syntax and staged
+implementation plan. The playable snapshot and literal-target limitations
+below describe the earlier investigation, not the current `procs` draft.
+
 **Yes, for the bounded mechanics we examined.** The most interesting gap
 isn't rolling dice or tracking equipment. It's composing smaller interactive
 processes inside a larger machine without rewriting their rules at every

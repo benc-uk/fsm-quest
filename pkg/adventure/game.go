@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"fsm-quest/pkg/fsm"
 	"slices"
+	"strings"
 )
 
 type View struct {
@@ -89,7 +90,7 @@ func BuildView(machine *fsm.FSM, stringStore *StringStore, notice, result string
 	// Build the screen for the current turn
 	screen := View{
 		Notice:        notice,
-		Title:         stringStore.GetStateTitle(current),
+		Title:         interpolate(stringStore.GetStateTitle(current), machine, nil, stringStore),
 		Text:          interpolate(stringStore.GetStateText(current), machine, nil, stringStore),
 		Result:        result,
 		Descriptions:  descriptions,
@@ -104,15 +105,23 @@ func BuildView(machine *fsm.FSM, stringStore *StringStore, notice, result string
 
 // ExecuteChoice executes the chosen event on the FSM and returns the result string and success status.
 // It's only called by external handlers to process a player's choice.
-func ExecuteChoice(machine *fsm.FSM, store *StringStore, choice Choice) (resultText string, success bool) {
+func ExecuteChoice(machine *fsm.FSM, store *StringStore, choice Choice) (string, bool) {
 	current := machine.Current()
 
-	locals, ok := machine.Execute(choice.Event)
+	exeResult, ok := machine.Execute(choice.Event)
 	if !ok {
 		return "", false
 	}
 
-	resultText = store.GetEventResult(current, choice.Event)
+	results := make([]string, 0, 1+len(exeResult.Automatics))
+	if text := store.GetEventResult(current, choice.Event); text != "" {
+		results = append(results, text)
+	}
+	for _, autoIndex := range exeResult.Automatics {
+		if text := store.Get(fmt.Sprintf("__auto__.%d.result", autoIndex)); text != "" {
+			results = append(results, text)
+		}
+	}
 
-	return interpolate(resultText, machine, locals, store), true
+	return interpolate(strings.Join(results, "\n"), machine, exeResult.Locals, store), true
 }

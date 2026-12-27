@@ -224,3 +224,28 @@ automatic:
 		t.Fatalf("unexpected final view: %+v", view)
 	}
 }
+
+func TestAutomaticResultsSkipSilentSteps(t *testing.T) {
+	def, err := ParseTestYAML(t, `initial: idle
+states:
+  idle:
+    events:
+      start: {target: idle}
+  done: {events: {}}
+automatic:
+  - {target: idle, result: Started.}
+  - {target: idle}
+  - {target: done, result: Finished.}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine, store, err := Compile(def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := ExecuteChoice(machine, store, Choice{Event: "start"})
+	if !ok || result != "Started.\nFinished." {
+		t.Fatalf("result = %q, success = %t", result, ok)
+	}
+}

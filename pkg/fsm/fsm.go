@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math/rand"
 	"slices"
+	"strings"
 
 	"github.com/expr-lang/expr/vm"
 )
@@ -29,6 +30,13 @@ type Transition struct {
 	GuardPgm *vm.Program
 	Set      map[string]*vm.Program
 	Let      map[string]*vm.Program
+}
+
+// ExecutionResult represents the outcome of executing an event
+// including local variable assignments and any automatic transitions that fired.
+type ExecutionResult struct {
+	Locals     map[string]any
+	Automatics []int
 }
 
 // Current returns the current `State` of the FSM.
@@ -64,26 +72,26 @@ func (f *FSM) Events() (local, shared []string) {
 	return enabledEvents(f.current.transitions), enabledEvents(f.shared)
 }
 
-// Execute returns the event's locals on success. On failure it returns nil, false
-// and leaves both the control state and memory unchanged.
-func (f *FSM) Execute(action string) (map[string]any, bool) {
+// Execute returns the event's locals and the indices of fired automatics in order.
+// On failure it returns an empty result and false, leaving state and memory unchanged.
+func (f *FSM) Execute(action string) (ExecutionResult, bool) {
 	trans, ok := f.resolve(action)
 	if !ok {
-		return nil, false
+		return ExecutionResult{}, false
 	}
 
-	nextState, exists := f.states[trans.Target]
-	if !exists {
-		return nil, false
+	nextState, ok := f.resolveTarget(trans.Target)
+	if !ok {
+		return ExecutionResult{}, false
 	}
 
 	enabled, err := f.enabled(trans)
 	if err != nil {
 		log.Printf("FSM: guard for event %q in state %q: %v", action, f.current.Name, err)
-		return nil, false
+		return ExecutionResult{}, false
 	}
 	if !enabled {
-		return nil, false
+		return ExecutionResult{}, false
 	}
 
 	// Each non-empty assignment set writes to a new map, never the original.
@@ -91,40 +99,49 @@ func (f *FSM) Execute(action string) (map[string]any, bool) {
 
 	locals, ok := working.runLetPrograms(trans.Let)
 	if !ok {
-		return nil, false
+		return ExecutionResult{}, false
 	}
 
 	if !working.runSetPrograms(trans.Set, locals) {
-		return nil, false
+		return ExecutionResult{}, false
 	}
 
 	working.current = nextState
 
 	// After executing the transition, check for any automatic transitions that are enabled and apply them
+	firedAutomatics := []int{}
 	for i, auto := range working.automatics {
 		enabled, err := working.enabled(auto)
 		if err != nil {
 			log.Printf("FSM: guard for automatic transition %d in state %q: %v", i, working.current.Name, err)
-			return nil, false
+			return ExecutionResult{}, false
 		}
+
 		if !enabled {
 			continue
 		}
 
-		if !working.runSetPrograms(auto.Set, nil) {
-			return nil, false
+		target, ok := working.resolveTarget(auto.Target)
+		if !ok {
+			return ExecutionResult{}, false
 		}
 
-		if target, exists := working.states[auto.Target]; exists {
-			working.current = target
+		if !working.runSetPrograms(auto.Set, nil) {
+			return ExecutionResult{}, false
 		}
+
+		working.current = target
+		firedAutomatics = append(firedAutomatics, i)
 	}
 
 	// Commit the successful turn
 	f.memory = working.memory
 	f.current = working.current
 
-	return locals, true
+	return ExecutionResult{
+		Locals:     locals,
+		Automatics: firedAutomatics,
+	}, true
 }
 
 // IsTerminal returns true if the state has no outgoing transitions.
@@ -305,4 +322,25 @@ func exprEnvWithFunctions(memory map[string]Value) map[string]any {
 	}
 
 	return env
+}
+
+// resolveTarget resolves the target state string to an actual State object.
+// If the target is dynamic (prefixed with "$"), it looks up the corresponding memory key.
+// Returns the resolved State and a boolean indicating whether the resolution was successful.
+func (f *FSM) resolveTarget(target string) (State, bool) {
+	if target == "" {
+		return f.current, true
+	}
+
+	if memKey, dynamic := strings.CutPrefix(target, "$"); dynamic {
+		val, ok := f.memory[memKey]
+		if !ok || val.Kind != StringKind {
+			return State{}, false
+		}
+
+		target = val.String
+	}
+
+	state, exists := f.states[target]
+	return state, exists
 }
