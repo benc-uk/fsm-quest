@@ -10,8 +10,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"fsm-quest/pkg/adventure"
 )
 
 const sessionStory = `
@@ -36,11 +34,7 @@ func testServer(t *testing.T, story string) *server {
 	if err := os.WriteFile(path, []byte(story), 0600); err != nil {
 		t.Fatal(err)
 	}
-	def, err := adventure.ParseYAML(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler, err := newHandler(def)
+	handler, err := newHandler(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +90,56 @@ func TestIndependentPlaythroughs(t *testing.T) {
 	check(a, "POST", "/choose", "leave", "<h1>Yard</h1>")
 	check(b, "GET", "/map", "", `"titles":["Hall"]`)
 	check(b, "POST", "/choose", "add", "Count is 1.")
+
+	updated := strings.Replace(sessionStory, "title: Hall", "title: Lobby", 1)
+	if err := os.WriteFile(handler.adventureFile, []byte(updated), 0600); err != nil {
+		t.Fatal(err)
+	}
 	check(b, "POST", "/restart", "", "Count is 0.")
+	check(b, "GET", "/map", "", `"titles":["Lobby"]`)
 	check(a, "GET", "/", "", "<h1>Yard</h1>")
 	check(a, "GET", "/map", "", `"titles":["Hall","Yard"]`)
+
+	if err := os.WriteFile(handler.adventureFile, []byte("initial: missing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if w := request(handler, a, "POST", "/restart", ""); w.Code != http.StatusInternalServerError {
+		t.Fatalf("restart with an invalid adventure returned %d", w.Code)
+	}
+	check(a, "GET", "/", "", "<h1>Yard</h1>")
+	check(a, "GET", "/map", "", `"titles":["Hall","Yard"]`)
+}
+
+func TestConcurrentSessionStartsAndRestarts(t *testing.T) {
+	handler := testServer(t, `
+initial: idle
+states:
+  idle:
+    title: Idle
+    events:
+      start: {text: Start, once: true, call: {proc: step}}
+procs:
+  step:
+    title: Active
+    return_guard: "false"
+    events: {wait: {text: Wait}}
+`)
+	for _, name := range []string{"first", "second"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			player := startPlayer(t, handler)
+			for range 2 {
+				w := request(handler, player, http.MethodPost, "/choose", "start")
+				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<h1>Active</h1>") {
+					t.Fatalf("enter procedure: %d %s", w.Code, w.Body)
+				}
+				w = request(handler, player, http.MethodPost, "/restart", "")
+				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<h1>Idle</h1>") {
+					t.Fatalf("restart: %d %s", w.Code, w.Body)
+				}
+			}
+		})
+	}
 }
 
 func TestInventoryHidesOnlyNoneAndZero(t *testing.T) {

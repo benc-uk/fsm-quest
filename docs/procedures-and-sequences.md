@@ -118,7 +118,7 @@ procs:
 | `skill`, `stamina`, `luck` | Ordinary global memory. Changes persist across calls. |
 | `proc.name`, `proc.skill`, `proc.hp` | Required inputs copied by value on each call. Changing `proc.hp` changes this opponent, not the caller's argument. |
 | `proc.player_attack`, `proc.foe_attack` | Private working memory. Reset on call, retained between choices, including inventory use. |
-| `roll`, `damage` in `let` | Event locals. Available to that event's assignments and result, not subsequent decisions or automatic rules. |
+| `roll`, `damage` in `let` | One-turn `let` results. Available to the event's assignments and result text, not later decisions or automatic guards and assignments. |
 
 **This is the main open design choice.** There are two separable problems:
 how to return from a call and how to make its data private.
@@ -139,8 +139,8 @@ Bind scoped reads in guards, `let`, `set`, scoped automatics **and** every
 interpolated field, including titles and results. Bind `set` destinations
 too. Use parsed Expr identifiers/member access or a typed environment,
 not string replacement inside arbitrary prose or quoted expressions.
-[Interpolation](../pkg/adventure/interpolation.go) currently sees only
-authored keys and supplied locals; it needs the owning procedure's bindings
+[Interpolation](../pkg/adventure/interpolation.go) reads memory keys and
+supplied `let` results; it needs the owning procedure's bindings
 even after a redirect. Do not expose all private memory to every template.
 
 Propose literal, typed `with` arguments first, so `name: Fishman` doesn't
@@ -224,22 +224,22 @@ changes made after `858261f` (shared inventory actions). Check
 `git status --short` and `git diff` first. Preserve the author's edits.
 
 - [FSM](../pkg/fsm/fsm.go): implicit self-targets, `$key` targets for events
-  and automatics, and `ExecutionResult{Locals, Automatics}`. A target reads
+  and automatics, and `ExecutionResult{LetResults, Automatics}`. A target reads
   memory **before its own assignments**. A victory rule can read the saved
   destination and clear it on the same turn. Fired indices are in order.
 - [Compiler](../pkg/adventure/compiler.go) and [turn logic](../pkg/adventure/game.go):
   `$states` domain expansion, interpolated titles and combined event and
   automatic results. A single fight returned correctly with both damage
   and victory text in CLI runs **before** the `procs` sketch.
-- [Adventure 6](../data/adventure-6.yaml) is currently a **non-running
-  design sketch**. `procs.combat` exists, but the [strict parser](../pkg/adventure/parser.go)
-  doesn't recognise `procs`; callers still target `tmpl_combat`. Simply
-  accepting the new field won't connect them. Startup is temporarily
-  `village_wreck` with test attributes, not character creation.
-- The church's old `more_combat == 0` means both "not started" and "done".
-  Exploration can be offered before either fight. The second fight and
-  the global victory rule both decrement the counter; clamping masks the
-  mistake. `once` on starting a fight isn't a record of victory.
+- The [procedure prototype](../pkg/adventure/procedures.go) uses `procs`,
+  `call.proc`, `call.with`, `param.` and `return_guard`. Parameters reset
+  on each call and persist between choices, unlike `let` results.
+  The `proc.` and `sequence` examples above remain proposals.
+- [Adventure 6](../data/adventure-6.yaml) is a **non-running design sketch**.
+  The [strict parser](../pkg/adventure/parser.go) rejects the state-level
+  `locals:` placeholder. Persistent state memory is a separate proposal,
+  not another spelling of `let`. A `set` on the call runs at launch,
+  so it cannot record whether the procedure eventually succeeded.
 
 **Baseline on 27 December:** [FSM tests](../pkg/fsm/memory_test.go) check
 ordered automatic indices and empty results on rollback. [Adventure tests](../pkg/adventure/compiler_test.go)
@@ -248,13 +248,14 @@ definitions; passing them does not make the `procs` draft playable.
 
 ## Implementation plan
 
-1. **Check target handling.** Fix `$states` expansion on a fresh slice
-   (`slices.Delete` takes an exclusive end, not a count). Check missing, non-string and invalid
-   dynamic targets and rollback. Keep the demo sketch intact until its
-   callers can migrate.
+1. **Target-handling baseline.** The compiler expands `$states` anywhere in
+   a string's allowed values without changing the parsed list. The same
+   definition can be compiled for another session. A `$key` target requires
+   a declared string key and reads its value before its own assignments.
+   If it names no state, the whole turn is rejected, including earlier
+   automatic redirects and results. The demo remains a non-running sketch.
 2. **Prove one procedure with two independent callers.** Agree on the
-   parameter model and exit ordering. Add strict `procs` parsing by
-   extending the state shape. Compile a minimal non-game example with
+   parameter model and exit ordering. Compile a minimal non-game example with
    a self-loop, scoped return and failure exit. Exercise both implicit
    and explicit continuations. Verify that shared actions don't restart
    the procedure, and that repeated calls reset scratch but not globals.

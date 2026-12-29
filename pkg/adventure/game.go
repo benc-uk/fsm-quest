@@ -117,11 +117,12 @@ func ExecuteChoice(machine *fsm.FSM, store *StringStore, choice Choice) (string,
 	if text := store.GetEventResult(current, choice.Event); text != "" {
 		results = append(results, text)
 	}
+
 	for _, autoIndex := range exeResult.Automatics {
 		if text := store.Get(fmt.Sprintf("__auto__.%d.result", autoIndex)); text != "" {
 			results = append(results, text)
 		}
 	}
 
-	return interpolate(strings.Join(results, "\n"), machine, exeResult.Locals, store), true
+	return interpolate(strings.Join(results, "\n"), machine, exeResult.LetResults, store), true
 }

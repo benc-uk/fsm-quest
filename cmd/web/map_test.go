@@ -28,7 +28,7 @@ states:
       finish: {target: hidden, set: {flag: "1"}}
   hidden: {title: Unseen intermediate, events: {}}
   c: {title: Exit, events: {}}
-automatic:
+automatics:
   - {guard: "flag == 1", target: c}
 `
 	handler := testServer(t, story)

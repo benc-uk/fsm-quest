@@ -154,7 +154,7 @@ were no longer present when the baseline was rechecked.
 |---|---|---|
 | Character creation | Setup event with `let` and simultaneous `set` | Skill and Luck each use `d6() + 6`; Stamina uses `d6() + d6() + 12`. A uniform draw from 2 to 12 is not two dice. |
 | Changing maxima | Separate bounded current and maximum integers | Storage limits are fixed. Use `min(current + gain, maximum)` for ordinary recovery. To raise a maximum and refill, assign both from the old maximum plus the increase. |
-| Standard checks | One local roll, boolean comparison, conditional writes | Luck falls on either result. Skill and Stamina tests normally have no such cost. Section 55 compares **one** roll against two attributes without spending Luck. |
+| Standard checks | One roll captured in `let`, boolean comparison, conditional writes | Luck falls on either result. Skill and Stamina tests normally have no such cost. Section 55 compares **one** roll against two attributes without spending Luck. |
 | Consecutive checks | A loop with progress in bounded memory | Section 125 repeats until success or death. Section 305 stops on the first failure, spending only for tests actually taken. |
 | Provisions and potions | Counters, a selected type and guarded actions | A meal normally costs one provision and restores four Stamina. Distinguish once per opportunity from `once` per playthrough. Sections 143 and 44 separate starting and finishing a meal. |
 | Equipment | Finite ownership states, equipped slots and conditional modifiers | Distinguish never collected, held and consumed. Avoid stacking mutually exclusive bonuses. Section 155 combines a discard with future damage mitigation. |
@@ -190,7 +190,7 @@ Pending -> accept OR test Luck -> apply final damage exactly once
 **Do not apply the normal wound and refund it later.** At two Stamina
 the death rule would already have ended the game. Record the pending
 recipient and amount in memory, or encode the recipient in the control
-state. Event locals don't survive the next player input. If the roll must
+state. `let` results don't survive the next player input. If the roll must
 remain visible on refresh, don't rely solely on the previous event result.
 
 A temporary independent definition exercised this timing through the real
@@ -317,14 +317,14 @@ cost of expressing the ten cases with today's language.
 Remember the execution contract when comparing alternatives:
 
 - Guards read memory without rolling. Sibling `let` expressions can't
-  read one another. Each `set` reads one snapshot plus its event locals.
+  read one another. Event assignments read one snapshot plus the `let` results.
 - Global automatics run once, in order, only after a successful event.
-  They see earlier writes, not event locals or a built-in current-state
+  They see earlier writes, not `let` results or a built-in current-state
   variable. Gate encounter redirects on a phase or pending flag and clear
   it. The last matching target wins; a later redirect can override death.
 - Invalid calculations roll back the turn, not consumed random draws.
   Rendering never executes rules. The [shared turn logic](../pkg/adventure/game.go)
-  renders the source event's result with locals and final memory.
+  renders the source event's result with `let` results and final memory.
 - The [author map](../cmd/map/graph.go) omits automatic redirects.
   The [player map](../cmd/web/map.go) records final control states, and
   menus classify movement by the authored target. A combat decision can

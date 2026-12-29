@@ -5,6 +5,7 @@ import (
 	"log"
 	"maps"
 	"regexp"
+	"strings"
 
 	"fsm-quest/pkg/fsm"
 
@@ -16,15 +17,15 @@ import (
 var placeholder = regexp.MustCompile(`\{([^{}]+)\}`)
 
 // Keep failed placeholders visible so the author can find them in the narrative.
-func interpolate(text string, machine *fsm.FSM, locals map[string]any, stringStore *StringStore) string {
+func interpolate(text string, machine *fsm.FSM, letResults map[string]any, stringStore *StringStore) string {
 	if !placeholder.MatchString(text) {
 		return text
 	}
 
 	// TODO: Factor this out somehow, maybe into a helper that builds the environment map for interpolation
-	env := make(map[string]any, len(stringStore.memoryKeys)+len(locals))
+	env := make(map[string]any, len(stringStore.memoryKeys)+len(letResults))
 
-	maps.Copy(env, locals)
+	maps.Copy(env, letResults)
 	for _, key := range stringStore.memoryKeys {
 		v, ok := machine.Get(key)
 		if !ok {
@@ -52,5 +53,11 @@ func interpolate(text string, machine *fsm.FSM, locals map[string]any, stringSto
 			return match
 		}
 		return fmt.Sprint(result)
+	})
+}
+
+func replaceInPlaceholders(text, old, prefix string) string {
+	return placeholder.ReplaceAllStringFunc(text, func(match string) string {
+		return strings.ReplaceAll(match, old, prefix)
 	})
 }

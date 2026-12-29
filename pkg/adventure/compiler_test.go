@@ -178,7 +178,86 @@ func TestCompileRejectsInvalidMemory(t *testing.T) {
 	}
 }
 
-func TestResultUsesEventLocalsAndFinalMemory(t *testing.T) {
+func TestCompileExpandsStateDomainWithoutChangingDefinition(t *testing.T) {
+	for name, values := range map[string]string{
+		"first, all states already listed": `["$states", "", idle, done]`,
+		"middle":                           `["", "$states", idle]`,
+		"last":                             `["", idle, "$states"]`,
+		"repeated":                         `["$states", "", "$states"]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			def, err := ParseTestYAML(t, `initial: idle
+states: {idle: {events: {}}, done: {events: {}}}
+memory:
+  strings:
+    route: {initial: "", values: `+values+`}
+`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			authored := slices.Clone(def.Memory.Strings["route"].Values)
+			for range 2 {
+				machine, _, err := Compile(def)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := def.Memory.Strings["route"].Values; !slices.Equal(got, authored) {
+					t.Fatalf("Compile changed the authored domain from %q to %q", authored, got)
+				}
+				route, _ := machine.Get("route")
+				slices.Sort(route.Values)
+				if !slices.Equal(route.Values, []string{"", "done", "idle"}) {
+					t.Fatalf("expanded domain = %q, want the empty string and both states", route.Values)
+				}
+			}
+		})
+	}
+}
+
+func TestDynamicTargetsReadBeforeSetAndRollBack(t *testing.T) {
+	def, err := ParseTestYAML(t, `initial: idle
+memory:
+  strings:
+    route: {initial: waiting, values: ["", "$states", nowhere]}
+states:
+  idle:
+    events:
+      start: {target: $route, set: {route: "''"}}
+  waiting:
+    events:
+      bad: {let: {dest: "'nowhere'"}, set: {route: dest}}
+      finish: {set: {route: "'done'"}}
+  done: {events: {}}
+automatic:
+  - {guard: "route != ''", target: idle}
+  - {guard: "route != ''", target: $route, set: {route: "''"}}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine, _, err := Compile(def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := machine.Execute("start"); !ok || machine.Current().Name != "waiting" {
+		t.Fatal("event did not follow the saved route before clearing it")
+	}
+	if result, ok := machine.Execute("bad"); ok || result.LetResults != nil || result.Automatics != nil {
+		t.Fatalf("invalid automatic destination returned %+v, success = %t", result, ok)
+	}
+	if route, _ := machine.Get("route"); route.String != "" || machine.Current().Name != "waiting" {
+		t.Fatalf("rejected turn left state %q, route %q", machine.Current().Name, route.String)
+	}
+	if result, ok := machine.Execute("finish"); !ok || !slices.Equal(result.Automatics, []int{0, 1}) ||
+		machine.Current().Name != "done" {
+		t.Fatalf("automatic did not follow the saved route: state %q, result %+v", machine.Current().Name, result)
+	}
+	if route, _ := machine.Get("route"); route.String != "" {
+		t.Fatalf("successful return did not clear the saved route: %q", route.String)
+	}
+}
+
+func TestInterpolateLetResultsWithFinalMemory(t *testing.T) {
 	def, err := ParseTestYAML(t, `initial: idle
 memory:
   integers:

@@ -1,6 +1,6 @@
 # Experimental character generation. The first location is a placeholder.
 title: The Bell Below
-initial: village_wreck
+initial: causeway
 
 memory:
   strings:
@@ -10,27 +10,19 @@ memory:
     rucksack: { initial: held, values: [none, held] }
     lantern: { initial: unlit, values: [none, unlit, lit] }
     potion: { initial: none, values: [none, Skill, Strength, Fortune] }
-    # Extend these domains with each encounter's name and return state.
-    combat_name:
-      initial: "Drowned Guard"
-      values: ["Drowned Guard", "Fishman 1", "Fishman 2"]
-    combat_return: { initial: "", values: ["", "$states"] }
   integers:
     skill: { initial: 10, min: 0, max: 12 }
     max_skill: { initial: 10, min: 0, max: 12 }
     stamina: { initial: 20, min: 0, max: 24 }
     max_stamina: { initial: 0, min: 0, max: 24 }
     # Two doses of Fortune can raise a starting Luck of 12 to 14.
-    luck: { initial: 8, min: 0, max: 14 }
+    luck: { initial: 11, min: 0, max: 14 }
     max_luck: { initial: 0, min: 0, max: 14 }
     provisions: { initial: 10, min: 0, max: 10 }
     potion_doses: { initial: 0, min: 0, max: 2 }
-    combat_skill: { initial: 0, min: 0, max: 100 }
-    combat_hp: { initial: 0, min: 0, max: 100 }
-    # Equal strengths mean no wound is pending, including after a draw.
-    combat_player_attack: { initial: 0, min: 0, max: 24 }
-    combat_foe_attack: { initial: 0, min: 0, max: 112 }
-    more_combat: { initial: 0, min: 0, max: 11 }
+    foo: { initial: 0, min: 0, max: 1 }
+    drowned_guard: { initial: 0, min: 0, max: 1 }
+
   labels:
     inventory:
       sword: Sword
@@ -43,11 +35,8 @@ memory:
       potion_doses: Doses
     stats:
       skill: Skill
-      max_skill: Max Skill
       stamina: Stamina
-      max_stamina: Max Stamina
       luck: Luck
-      max_luck: Max Luck
 
 shared:
   drink_fortune:
@@ -61,67 +50,73 @@ shared:
 
 procs:
   combat:
-    title: Combat - {combat_name}
+    title: ⚔️ Combat - {param.name}
     text: |-
-      {combat_name} - Skill: {combat_skill}   Stamina: {combat_hp}
+      {param.name} - Skill: {param.skill}   Stamina: {param.hp}
+    return_guard: "param.hp == 0 || param.escape == 1"
+    params:
+      strings:
+        name: { initial: "", values: ["", "Drowned Guard"] }
+      integers:
+        hp: { initial: 0, min: 0, max: 10000 }
+        skill: { initial: 0, min: 0, max: 10000 }
+        wounds: { initial: 0, min: 0, max: 10000 }
+        player_attack: { initial: 0, min: 0, max: 10000 }
+        foe_attack: { initial: 0, min: 0, max: 10000 }
+        escape: { initial: 0, min: 0, max: 1 }
+
     events:
       attack:
-        text: "{combat_player_attack == 0 ? 'Roll both attack strengths' : 'Draw! No damage. Roll again'} (Skill + 2d6)"
-        guard: "combat_hp > 0 and stamina > 0 and combat_player_attack == combat_foe_attack"
+        text: "{param.player_attack == 0 ? 'Roll both attack strengths' : 'Draw! No damage. Roll again'} (Skill + 2d6)"
+        guard: "param.hp > 0 and stamina > 0 and param.player_attack == param.foe_attack"
         set:
-          combat_player_attack: "skill + d6() + d6()"
-          combat_foe_attack: "combat_skill + d6() + d6()"
-
+          param.player_attack: "skill + d6() + d6()"
+          param.foe_attack: "param.skill + d6() + d6()"
       accept:
-        text: "Accept the wound ({combat_player_attack > combat_foe_attack ? 'deal' : 'take'} 2 damage)"
+        text: "Accept the wound ({param.player_attack > param.foe_attack ? 'deal' : 'take'} 2 damage)"
         description: >-
-          {combat_player_attack > combat_foe_attack ? 'You won' : 'You lost'} the round
-          ({combat_player_attack} against {combat_foe_attack}).
-        guard: "combat_player_attack != combat_foe_attack"
+          {param.player_attack > param.foe_attack ? 'You won' : 'You lost'} the round
+          ({param.player_attack} against {param.foe_attack}).
+        guard: "param.player_attack != param.foe_attack"
         let:
-          won: "combat_player_attack > combat_foe_attack"
-          damage: "min(2, combat_player_attack > combat_foe_attack ? combat_hp : stamina)"
+          won: "param.player_attack > param.foe_attack"
+          damage: "min(2, param.player_attack > param.foe_attack ? param.hp : stamina)"
         set:
-          combat_hp: "won ? combat_hp - damage : combat_hp"
+          param.hp: "won ? param.hp - damage : param.hp"
           stamina: "won ? stamina : stamina - damage"
-          combat_player_attack: "0"
-          combat_foe_attack: "0"
-        result: "You {won ? 'deal' : 'take'} {damage} damage."
-
+          param.player_attack: "0"
+          param.foe_attack: "0"
+        result: "You {won ? 'deal' : 'take'} {damage} damage. {param.hp > 0 ? '\\nThe battle continues.' : '\\nYou have defeated your foe! Continue your adventure...'}"
       test_luck:
         text: >-
           Test Luck (costs 1 Luck):
-          {combat_player_attack > combat_foe_attack ? 'deal 4 damage if lucky, 1 if unlucky' : 'take 1 damage if lucky, 3 if unlucky'}
-        guard: "combat_player_attack != combat_foe_attack and luck > 0"
+          {param.player_attack > param.foe_attack ? 'deal 4 damage if lucky, 1 if unlucky' : 'take 1 damage if lucky, 3 if unlucky'}
+        guard: "param.player_attack != param.foe_attack and luck > 0"
         let:
-          won: "combat_player_attack > combat_foe_attack"
-          before: "combat_player_attack > combat_foe_attack ? combat_hp : stamina"
+          won: "param.player_attack > param.foe_attack"
+          before: "param.player_attack > param.foe_attack ? param.hp : stamina"
           threshold: "luck"
           roll: "d6() + d6()"
         set:
           luck: "luck - 1"
-          combat_hp: "won ? combat_hp - (roll <= threshold ? 4 : 1) : combat_hp"
+          param.hp: "won ? param.hp - (roll <= threshold ? 4 : 1) : param.hp"
           stamina: "won ? stamina : stamina - (roll <= threshold ? 1 : 3)"
-          combat_player_attack: "0"
-          combat_foe_attack: "0"
+          param.player_attack: 0
+          param.foe_attack: 0
         result: >-
           You rolled {roll} against Luck {threshold}. {roll <= threshold ? 'Lucky!' : 'Unlucky!'}
-          You {won ? 'deal' : 'take'} {before - (won ? combat_hp : stamina)} damage.
+          You {won ? 'deal' : 'take'} {before - (won ? param.hp : stamina)} damage.
+      escape:
+        text: "You attempt to escape the combat."
+        set:
+          param.escape: "1"
+        result: "You have escaped the combat."
 
-automatic:
-  - guard: "combat_hp > 0 and stamina == 0"
+automatics:
+  - guard: "stamina == 0"
     target: combat_defeat
 
-  - guard: "combat_hp == 0 and combat_return != '' and stamina > 0"
-    target: $combat_return
-    result: You have defeated {combat_name}!
-    set:
-      combat_return: "''"
-      more_combat: "more_combat - 1"
-
 states:
-
-
   character_creation:
     title: Character Creation
     text: |-
@@ -183,19 +178,24 @@ states:
         target: seabed
 
   seabed:
-    title: The Sunken Village
+    title: The Sunken Village local.drowned_guard=
     text: |-
       You arrive at the seabed where the village of Dunlin once stood. You see the remnants of buildings and streets submerged under the water, eerily preserved.
+    locals:
+      integers: { drowned_guard: { initial: 0, min: 0, max: 1 } }
     events:
+      placeholder:
+        text: Go to village
+        target: village_wreck
+        guard: "local.drowned_guard == 1"
       fight_drowned:
         text: Fight the drowned guard
+        guard: "local.drowned_guard == 0"
         description: A drowned guard rises from the water, ready to attack.
-        target: tmpl_combat
-        set:
-          combat_name: "'Drowned Guard'"
-          combat_hp: 10
-          combat_skill: 2
-          combat_return: "'village_wreck'"
+        call:
+          proc: combat
+          with: { name: "'Drowned Guard'", hp: "1", skill: "2" }
+        set: { local.drowned_guard: "1" }
 
   village_wreck:
     title: The Wreck of the Village
@@ -205,6 +205,9 @@ states:
       leave_wreck:
         text: Leave the wreckage and continue exploring
         target: ruined_church
+      return_to_causeway:
+        text: Return to the causeway
+        target: causeway
 
   ruined_church:
     title: The Ruined Church
@@ -214,35 +217,14 @@ states:
       fight_fishman1:
         text: Fight the fishman
         description: A pair of fishmen emerges from the shadows, ready to attack. You must fight them one at a time.
-        target: tmpl_combat
-        guard: "more_combat == 0"
-        once: true
-        set:
-          combat_name: "'Fishman 1'"
-          combat_hp: 8
-          combat_skill: 3
-          combat_return: "'ruined_church'"
-          more_combat: 2
-      fight_fishman2:
-        text: Fight the second fishman
-        description: A single fishman remains, ready to attack. He looks weaker than the first.
-        target: tmpl_combat
-        guard: "more_combat == 1"
-        once: true
-        set:
-          combat_name: "'Fishman 2'"
-          combat_hp: 5
-          combat_skill: 3
-          combat_return: "'ruined_church'"
-          more_combat: "more_combat - 1"
+        # call: combat
+        # with: { name: "'Fishman 1'", hp: 8, skill: 3 }
       explore_nook:
         text: Explore the nook
         target: ruined_church_nook
-        guard: "more_combat == 0"
       return_to_village:
         text: Return to the village wreck
         target: village_wreck
-        guard: "more_combat == 0"
 
   ruined_church_nook:
     title: The Nook of the Ruined Church

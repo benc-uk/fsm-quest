@@ -60,13 +60,13 @@ from **memory**. Together they form a **configuration**.
 ```text
        Plain FSM: (state, event)                 -> state
     Phase 4 EFSM: (state, memory, event)         -> (state, memory)
-    Phase 5 EFSM: (state, memory, event, draws)  -> (state, memory, event locals)
+    Phase 5 EFSM: (state, memory, event, draws)  -> (state, memory, let results)
 ```
 
 All three can reject an event. In Phase 5, guards still decide availability
 without rolling anything. A successful event can have several possible
 outcomes. The draws are made inside the machine, not supplied by the player.
-Locals describe this turn; only the new state and memory persist.
+`let` results describe this turn; only the new state and memory persist.
 
 ### A transition that changes the future without changing location
 
@@ -81,7 +81,7 @@ pick_up_key:
   text: Pick up the mysterious key
   result: You pick up the rusty key.
   target: cave
-  guard_expr: "key == 'none'"
+  guard: "key == 'none'"
   set:
     key: "'held'"
 ```
@@ -132,7 +132,7 @@ flowchart TD
     Compiler -->|"Memory and transition definitions"| Constructor["NewFSM: validate and compile Expr"]
     Constructor --> FSM["Extended finite state machine"]
     Compiler -->|"Scene text, descriptions, labels and results"| Store["String store"]
-    FSM -->|"State, enabled event IDs, named values and event locals"| Game["Shared turn logic"]
+    FSM -->|"State, enabled event IDs, named values and execution results"| Game["Shared turn logic"]
     Store -->|"Story text and display labels"| Game
     Game -->|"View"| CLI["Terminal UI"]
     Game -->|"View"| Web["Go templates + HTMX"]
@@ -144,7 +144,10 @@ flowchart TD
 - **[pkg/fsm](pkg/fsm/fsm.go) owns the graph, expressions and memory.**
   `Events()` and `Execute()` use the same guard check. An enabled event
   can still fail during evaluation, for example if it computes a string
-  outside the destination's domain. The entire turn then rolls back.
+  outside the destination's domain. `Execute` returns `(ExecutionResult, bool)`.
+  On success, `LetResults` holds the values computed by `let` and `Automatics`
+  lists the indices of the rules that fired, in order. On failure, the turn
+  rolls back and the caller gets `ExecutionResult{}, false`.
   The package knows nothing about YAML, prose or games.
 - **[pkg/adventure](pkg/adventure/game.go) connects rules to narrative.**
   `BuildView` lists moves before local actions, ordered by event ID within
@@ -153,7 +156,7 @@ flowchart TD
   and labels come from the [string store](pkg/adventure/string_store.go).
   `ExecuteChoice` looks up the event result using the **source** state,
   then appends results from fired automatic rules in order, skipping empty
-  messages. It renders the text with the event's locals and **final** memory.
+  messages. It renders the text with the event's `let` results and **final** memory.
 - **[cmd/cli](cmd/cli/main.go) and [cmd/web](cmd/web/main.go) present the
   same turn.** One maps a menu number to an event ID. The other submits
   the ID from a button. Neither decides whether the event is legal.
@@ -188,7 +191,7 @@ states:
       eat:
         text: Eat a ration
         target: camp
-        guard_expr: "fire == 'lit' and rations > 0 and health < 12"
+        guard: "fire == 'lit' and rations > 0 and health < 12"
         let:
           recovery: "min(rand(1, 3), 12 - health)"
         set:
@@ -200,7 +203,7 @@ states:
     text: The fire is {fire}.
     events: {}
 automatic:
-  - guard_expr: "rations == 0"
+  - guard: "rations == 0"
     set: {fire: "'out'"}
     target: done
 ```
@@ -208,8 +211,8 @@ automatic:
 1. The guard reads current memory. Showing the choice doesn't consume a roll.
 2. `let` evaluates `recovery` once. At 10 health, rolls of 2 and 3 both
    give 2 points. This is the actual gain, not the raw roll.
-3. Both `set` expressions read the same old memory and the computed local.
-   They take effect together.
+3. Both `set` expressions read the same old memory. The health assignment
+   uses `recovery` from `let`. Both writes take effect together.
 4. The automatic rule sees zero rations, puts out the fire and redirects
    to `done`. The result still comes from `camp.eat`. It reports the gain
    and the final health without rolling again.
@@ -242,8 +245,8 @@ inventory doesn't take a turn or renumber local choices. Shared actions
 are selectable only while the inventory is open.
 
 [Adventure 6](data/adventure-6.yaml) is a design draft, not a playable demo.
-It uses the proposed [procedures and sequences](docs/procedures-and-sequences.md)
-syntax, which the parser doesn't support yet.
+It experiments with [procedures](docs/procedures-and-sequences.md).
+The parser recognises `procs` but not the draft's state-level `locals:` field.
 
 To experiment with your own definition, copy an example into [data/](data/)
 and run `go run ./cmd/cli my-adventure.yaml`.
@@ -266,7 +269,7 @@ and run `go run ./cmd/cli my-adventure.yaml`.
   value is `none` or `0`. Zero-valued `stats` such as gold stay visible.
   In the web app, expand **Inventory** to see your items. It stays open
   across turns without hiding your stats.
-- `guard_expr` is one boolean [Expr](https://expr-lang.org/docs/language-definition)
+- `guard` is one boolean [Expr](https://expr-lang.org/docs/language-definition)
   expression. Omit it to enable a choice unconditionally. `set` maps
   declared destinations to expressions, not assignment statements.
   Quote string literals inside the YAML string, e.g. `torch: "'lit'"`.
@@ -274,18 +277,20 @@ and run `go run ./cmd/cli my-adventure.yaml`.
   Only `let` and `set` also have inclusive `rand(low, high)` and `d4()`,
   `d6()`, `d8()`, `d10()`, `d12()`, `d20()` and `d100()`. Don't use
   these function names for variables.
-- Event `let` expressions read pre-turn memory, not other locals. Use
-  a local when several assignments or the result need the same draw.
+- Event `let` expressions read pre-turn memory, not one another's results.
+  Each runs once. Refer to a `let` result by name in `set` or `result`,
+  e.g. `recovery` above. It isn't stored in memory for the next turn.
   Integer writes clamp to bounds. Strings outside their domain fail.
 - `automatic` is an ordered list of rules with a target, assignments or
-  both. Each sees earlier writes. There is one pass after the event, no
-  automatic locals, and the last matching target wins. Use `once: true`
+  both. Automatic guards and assignments see earlier writes, not the event's
+  `let` results. They cannot declare `let`. There is one pass after the event,
+  and the last matching target wins. Use `once: true`
   on an event or automatic rule to allow only one successful use per game.
 - State `title` and `text` appear on every visit. Event `text` labels a
   choice and `description` appears while it is enabled. The event and
   any automatic rules that fire can each supply a `result` shown once
   after the turn. These fields support `{expression}` over authored
-  memory. Only `result` also sees event locals.
+  memory. Only `result` text also sees the event's `let` results.
 
 </details>
 
@@ -320,21 +325,23 @@ and effects.
   actions that stay in the same scene.
 - Each arrow groups choices from one scene to another in that direction.
   A number on the arrow means multiple choices share the route. An arrow
-  is dashed only when every choice along it has a `guard_expr` or `once`
-  restriction. The details panel shows guards, locals and assignments.
+  is dashed only when every choice along it has a `guard` or `once`
+  restriction. The details panel shows guards, `let` expressions and assignments.
 
 ### Compare the clients
 
 Run `make web` for development with Air. It defaults to
-[the Phase 5 adventure](data/adventure-5.yaml). Use `make web ADVENTURE=adventure-6.yaml`
+[the Phase 5 adventure](data/adventure-5.yaml). Use `make web ADVENTURE=my-adventure.yaml`
 to select another file in [data/](data/). Without Air, pass the path directly:
-`go run ./cmd/web data/adventure-6.yaml`.
+`go run ./cmd/web data/adventure-5.yaml`.
 
 Open [localhost:8080](http://localhost:8080). The web client uses HTMX 4 from
 a CDN. Each browser profile gets its own playthrough, identified by a random
 HTTP-only session cookie. Refreshing or opening another tab in the same
 profile continues that game. **Play again** asks for confirmation before
-resetting only that playthrough.
+resetting only that playthrough. New games and restarts read the adventure
+file afresh. Existing games and their maps keep the version they started
+with. If the file can't be loaded, a failed restart leaves the game intact.
 
 Progress and the map stay in server memory. Sessions expire after two hours
 of inactivity. Clearing the cookie starts a fresh game, and restarting the

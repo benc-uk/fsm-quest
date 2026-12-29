@@ -20,16 +20,23 @@ type session struct {
 	lastSeen time.Time // Protected by server.mu, not the playthrough lock below.
 
 	mu      sync.Mutex
+	def     *adventure.AdventureDefinition
 	machine *fsm.FSM
 	store   *adventure.StringStore
 	trail   journey
 }
 
-func (p *session) reset(def *adventure.AdventureDefinition) error {
+func (p *session) reset(adventureFile string) error {
+	// Compilation rewrites the definition in place, so each game needs its own.
+	def, err := adventure.ParseYAML(adventureFile)
+	if err != nil {
+		return err
+	}
 	machine, store, err := adventure.Compile(def)
 	if err != nil {
 		return err
 	}
+	p.def = def
 	p.machine = machine
 	p.store = store
 	p.trail = newJourney(machine.Current().Name)
@@ -59,7 +66,7 @@ func (s *server) lookup(r *http.Request) *session {
 
 func (s *server) start(w http.ResponseWriter, r *http.Request) (*session, error) {
 	p := &session{}
-	if err := p.reset(s.def); err != nil {
+	if err := p.reset(s.adventureFile); err != nil {
 		return nil, err
 	}
 

@@ -6,9 +6,14 @@ The measurements in this report describe the [v0.5.0 adventure](https://github.c
 The [current demo](../data/adventure-5.yaml) adds one bounded integer and
 one self-transition for a third opponent. Each attack now uses two independent
 draws: one for the player's strike and one for the opponent's 1-2 damage.
-Each local caps the loss at the remaining health so the result reports
+Each `let` expression caps the loss at the remaining health so the result reports
 the actual change. The [verified routes](#verified-routes-spoilers) below
 use these rules.
+
+**Version note:** This report uses the v0.5.0 `guard_expr` spelling and
+`Execute` return type. The [current API](../README.md#where-the-rules-live)
+uses `guard` and returns the `let` results in `ExecutionResult.LetResults`
+alongside the indices of fired automatic rules in `Automatics`.
 
 How can a transition **compute a value once**, use it to change several
 variables and tell the caller what happened, without teaching the machine
@@ -54,9 +59,9 @@ opponent, weapon, reward or even a player.
 | Persistent memory | Strings and bounded integers | Explicit string domains and bounded integers |
 | Guard | One literal comparison per key, ANDed | One boolean expression over memory |
 | Assignment | A literal, increment or decrement | An expression per destination, evaluated simultaneously |
-| Intermediate values | Another memory key or repeated rules | Independent, typed event locals |
+| Intermediate values | Another memory key or repeated rules | Independent, typed `let` results |
 | Variability | At most one successor for an enabled event | A set of possible successors when a rule draws a value |
-| Output of `Execute` | Success flag | Event locals and success flag |
+| Output of `Execute` | Success flag | `let` results and success flag |
 | Presentation | Static prose and flat labels | Expressions in prose and grouped labels |
 
 A **configuration** is still the pair `(q, m)` of control state and
@@ -65,7 +70,7 @@ event ID. The difference is in the step that follows:
 
 ```text
 enabled(q, m, event)               -> yes or no
-step(q, m, event, draws)           -> (q', m', locals) or failure
+step(q, m, event, draws)           -> (q', m', letResults) or failure
 next persistent configuration      = (q', m')
 ```
 
@@ -102,7 +107,7 @@ flowchart TD
     View --> Clients["CLI and web"]
     Clients -->|"Event ID"| Choice["ExecuteChoice"]
     Choice -->|"Execute"| FSM
-    FSM -->|"Locals on success"| Result["Interpolate source result with final memory"]
+    FSM -->|"let results on success"| Result["Interpolate source result with final memory"]
     Store --> Result
     Result --> View
 ```
@@ -156,7 +161,7 @@ the slice it supplied or received.
 |---|---|---|
 | Event or automatic `guard_expr` | Current memory | Boolean; omitted means true |
 | Event `let` | Pre-event memory and random helpers | Inferred `int`, `float64`, `string` or `bool` |
-| Event `set` | Pre-event memory, completed locals and random helpers | Type of the destination |
+| Event `set` | Pre-event memory, `let` results and random helpers | Type of the destination |
 | Automatic `set` | Memory at the start of that rule and random helpers | Type of the destination |
 
 The machine enables five Expr built-ins: `min`, `max`, `abs`, `hasPrefix`
@@ -164,11 +169,11 @@ and `hasSuffix`. The random helpers are inclusive `rand(low, high)` and
 `d4()`, `d6()`, `d8()`, `d10()`, `d12()`, `d20()` and `d100()`. Their
 names and the enabled built-ins are reserved. A guard cannot roll a die.
 
-`let` is a map, not a sequence of instructions. A local cannot shadow
-memory or a function, or refer to a sibling local. The compiler reads
-the inferred type of each local program and supplies a zero value of
-that type to the assignment compiler. It doesn't execute the program
-to find out its type. That would consume a roll before play even began.
+`let` is a map, not a sequence of instructions. A `let` name cannot shadow
+memory or a function. Its expression cannot read another `let` result.
+The compiler supplies the assignment compiler with a zero value of each
+expression's inferred type. It doesn't execute the program to find out
+its type. That would consume a roll before play even began.
 
 ### `once` is shorthand, not a new kind of transition
 
@@ -198,22 +203,22 @@ The [runtime](../pkg/fsm/fsm.go) does the following:
 
 1. Resolve the event in the current state and check the same guard as
    `Events()`. An unknown event, false guard or guard error rejects it.
-2. Evaluate the event locals once. Evaluate every assignment against
-   the same pre-event values and locals, writing to a fresh memory map.
+2. Evaluate each `let` expression once. Evaluate every assignment against
+   the same pre-event memory and `let` results, writing to a fresh memory map.
 3. Move to the authored target on a working copy of the machine.
 4. Visit each global automatic rule **once, in declaration order**.
    A false guard skips that rule. A matching rule sees earlier writes,
    makes its own simultaneous assignments and may redirect. A redirect
    does not restart or stop the pass. The last matching target wins.
-5. Commit state and memory and return the original event's locals.
+5. Commit state and memory and return the original event's `let` results.
 
 For example, `set: {a: "b", b: "a"}` swaps two compatible values. It
 doesn't matter which key Go visits first. Two calls to `d6()` are still
-two draws. Use one local when the values have to agree.
+two draws. Capture one draw in `let` when the values have to agree.
 
 No automatic rules run at startup, on a rejected choice or while
-rendering. They cannot declare or read event locals. The demo now needs
-only one global rule:
+rendering. They cannot declare `let` or read the event's `let` results.
+The demo now needs only one global rule:
 
 ```yaml
 automatic:
@@ -221,8 +226,8 @@ automatic:
     target: death
 ```
 
-An error evaluating a local, assignment or automatic guard discards the
-whole working copy. The caller gets `nil, false`, not the partial locals
+An error evaluating a `let` expression, assignment or automatic guard discards the
+whole working copy. The v0.5.0 caller gets `nil, false`, not partial `let` results
 or an intermediate state. The review caught a case where an automatic
 guard error was treated like a false condition. A [regression test](../pkg/fsm/memory_test.go)
 now checks that an error after an earlier rule has written memory undoes
@@ -238,13 +243,14 @@ and still wouldn't prove that the next draw would be valid.
 The [shared turn logic](../pkg/adventure/game.go) remembers the source
 state and selected event. After successful execution it retrieves their
 `result` and [interpolates](../pkg/adventure/interpolation.go) expressions
-inside braces using final memory and the returned locals. The source
+inside braces using final memory and the returned `let` results. The source
 selects **which sentence** to show. The outcome supplies **what it says**.
 
 State text, choice text and enabled descriptions can also read authored
-memory, but have no previous locals. Titles remain literal. In the demo,
-the ruby choice changes from examination to extraction when a tool is
-available. The rule still decides whether the ruby changes hands.
+memory, but not a previous event's `let` results. Titles remain literal
+in v0.5.0. In the demo, the ruby choice changes from examination to
+extraction when a tool is available. The rule still decides whether the
+ruby changes hands.
 
 `BuildView` reads the enabled IDs once. It puts moves before local actions,
 sorting each group by ID before numbering. A move means the authored
@@ -298,7 +304,7 @@ All six removed choices were local. Six attacks became two. Trying and
 opening the trapdoor became one event, as did examining and extracting
 the ruby. The attacks now award gold on the killing blow, so two global
 reward rules disappeared. There are 27 authored player guards, 33 writes
-across 22 events and five locals. The five locals capture the two attack
+across 22 events and five `let` expressions. These capture the two attack
 rolls, two opportunities to eat and the purse reward.
 
 Five two-valued strings, four three-valued strings, six integer intervals,
@@ -322,7 +328,7 @@ exploration outside the repository:
 
 1. Identify each configuration by its state and **all 17** persistent
    values in fixed key order, including both `once` flags. Exclude the
-   last result, locals, session and journey.
+   last result text, `let` results, session and journey.
 2. Each random event in this particular definition has **one** draw.
    Compile variants replacing the draw with each possible integer: 1-4
    for `d4()` or 1-3 for `rand(1, 3)`. At each step try every applicable
@@ -387,7 +393,7 @@ the following checks used the actual demo.
   of restart. One session restarted with an empty route list while the
   other retained its branch, location and path.
 - We generated the full map and checked the purse's one-use restriction,
-  local draw and assignment in the browser.
+  `let` expression and assignment in the browser.
 
 ### Verified routes (spoilers)
 
@@ -450,7 +456,7 @@ printf '%s\n' 2  1 2 1 2 1 2 1 2 1 2 1 2  1 2 1 2 1 2 1 2 1 2 1 2 | make cli
   `initial` and `values`, flat labels with groups and `guard` maps with
   `guard_expr`. Write `health: "health - 1"` rather than `"-= 1"` and
   `torch: "'lit'"` rather than `"= lit"`. Go callers supply
-  `TransitionDefinition`, receive `(locals, ok)` from `Execute` and use
+  `TransitionDefinition`, receive `(letResults, ok)` from `Execute` and use
   `View` / `BuildView`. For the old format use the
   [v0.4.0 sources](https://github.com/benc-uk/fsm-quest/tree/v0.4.0).
 - **No deterministic replay.** Draws use Go's process-wide `math/rand`.

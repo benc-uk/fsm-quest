@@ -13,11 +13,11 @@ import (
 
 // Definition represents the structure used to define an FSM, including its initial state and state definitions.
 type Definition struct {
-	Initial   string
-	States    map[string]StateDefinition
-	Memory    map[string]Value
-	Automatic []TransitionDefinition
-	Shared    map[string]TransitionDefinition
+	Initial    string
+	States     map[string]StateDefinition
+	Memory     map[string]Value
+	Automatics []TransitionDefinition
+	Shared     map[string]TransitionDefinition
 }
 
 // StateDefinition represents the structure used to define a state, including its transitions.
@@ -115,7 +115,7 @@ func NewFSM(def Definition) (*FSM, error) {
 
 	// Compile automatic transitions
 	autos := []Transition{}
-	for i, autoDef := range def.Automatic {
+	for i, autoDef := range def.Automatics {
 		t, err := compileTransition(autoDef, automaticRule)
 		if err != nil {
 			return nil, fmt.Errorf("automatic transition %d: %w", i, err)
@@ -160,7 +160,7 @@ func newMemory(initialVals map[string]Value) (map[string]Value, error) {
 
 func (d Definition) validateTransition(trans TransitionDefinition, kind transitionKind) error {
 	if kind == automaticRule && len(trans.Let) != 0 {
-		return fmt.Errorf("automatic transitions cannot declare locals")
+		return fmt.Errorf("automatic transitions cannot use let")
 	}
 
 	if trans.Target == "" {
@@ -196,17 +196,17 @@ func (t TransitionDefinition) compile(memoryEnv, functionEnv map[string]any) (Tr
 	// Compile the let expressions for the transition
 	letPgms := make(map[string]*vm.Program)
 
-	// Only this transition's assignments can see its locals.
-	localEnv := maps.Clone(functionEnv)
+	// Only this transition's assignments can see its let results.
+	letResultEnv := maps.Clone(functionEnv)
 	for key, exprStr := range t.Let {
 		// check for let key conflicts with memory environment or built-in functions
 		if _, exists := functionEnv[key]; exists || slices.Contains(allowedBuiltins, key) {
-			return Transition{}, fmt.Errorf("local variable %q conflicts with memory or function name", key)
+			return Transition{}, fmt.Errorf("let variable %q conflicts with memory or function name", key)
 		}
 
 		prog, err := expr.Compile(exprStr, exprOptions(functionEnv, nil)...)
 		if err != nil {
-			return Transition{}, fmt.Errorf("failed to compile local %q: %w", key, err)
+			return Transition{}, fmt.Errorf("failed to compile let %q: %w", key, err)
 		}
 
 		letPgms[key] = prog
@@ -215,9 +215,9 @@ func (t TransitionDefinition) compile(memoryEnv, functionEnv map[string]any) (Tr
 		switch typ {
 		case reflect.TypeFor[int](), reflect.TypeFor[string](), reflect.TypeFor[bool](), reflect.TypeFor[float64]():
 			// Supply the type without running the expression or consuming a roll.
-			localEnv[key] = reflect.Zero(typ).Interface()
+			letResultEnv[key] = reflect.Zero(typ).Interface()
 		default:
-			return Transition{}, fmt.Errorf("local %q must have a scalar type, got %v", key, typ)
+			return Transition{}, fmt.Errorf("let %q must have a scalar type, got %v", key, typ)
 		}
 	}
 
@@ -229,7 +229,7 @@ func (t TransitionDefinition) compile(memoryEnv, functionEnv map[string]any) (Tr
 			return Transition{}, fmt.Errorf("undefined memory key %q", key)
 		}
 
-		prog, err := expr.Compile(exprStr, exprOptions(localEnv, expr.AsKind(reflect.TypeOf(val).Kind()))...)
+		prog, err := expr.Compile(exprStr, exprOptions(letResultEnv, expr.AsKind(reflect.TypeOf(val).Kind()))...)
 
 		if err != nil {
 			return Transition{}, fmt.Errorf("failed to compile set expression for key %q: %w", key, err)

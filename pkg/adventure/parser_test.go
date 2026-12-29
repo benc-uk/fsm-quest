@@ -80,6 +80,7 @@ func TestParseYAMLRejectsInvalidDocuments(t *testing.T) {
 		"unknown event field":   "states: {a: {events: {leave: {destination: b}}}}",
 		"unknown bound":         "memory: {integers: {count: {initial: 0, min: 0, max: 1, limit: 2}}}",
 		"fractional value":      "memory: {integers: {count: {initial: 1.5, min: 0, max: 2}}}",
+		"fractional param max":  "procs: {step: {params: {integers: {count: {initial: 1, min: 0, max: 2.5}}}}}",
 		"missing initial":       "memory: {integers: {count: {min: 0, max: 1}}}",
 		"missing minimum":       "memory: {integers: {count: {initial: 0, max: 1}}}",
 		"missing maximum":       "memory: {integers: {count: {initial: 0, min: -1}}}",

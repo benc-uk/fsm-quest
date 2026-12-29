@@ -36,7 +36,7 @@ func (s *StringStore) eventKey(state fsm.State, event string) string {
 		return key
 	}
 
-	return "__shared__.events." + event
+	return SHARED_PREFIX + ".events." + event
 }
 
 func (s *StringStore) GetStateTitle(state fsm.State) string {

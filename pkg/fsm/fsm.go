@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"maps"
@@ -33,9 +34,9 @@ type Transition struct {
 }
 
 // ExecutionResult represents the outcome of executing an event
-// including local variable assignments and any automatic transitions that fired.
+// including let variable assignments and any automatic transitions that fired.
 type ExecutionResult struct {
-	Locals     map[string]any
+	LetResults map[string]any
 	Automatics []int
 }
 
@@ -72,7 +73,7 @@ func (f *FSM) Events() (local, shared []string) {
 	return enabledEvents(f.current.transitions), enabledEvents(f.shared)
 }
 
-// Execute returns the event's locals and the indices of fired automatics in order.
+// Execute performs the specified action on the FSM, updating state and memory if successful.
 // On failure it returns an empty result and false, leaving state and memory unchanged.
 func (f *FSM) Execute(action string) (ExecutionResult, bool) {
 	trans, ok := f.resolve(action)
@@ -97,12 +98,12 @@ func (f *FSM) Execute(action string) (ExecutionResult, bool) {
 	// Each non-empty assignment set writes to a new map, never the original.
 	working := *f
 
-	locals, ok := working.runLetPrograms(trans.Let)
+	letResults, ok := working.runLetPrograms(trans.Let)
 	if !ok {
 		return ExecutionResult{}, false
 	}
 
-	if !working.runSetPrograms(trans.Set, locals) {
+	if !working.runSetPrograms(trans.Set, letResults) {
 		return ExecutionResult{}, false
 	}
 
@@ -138,8 +139,12 @@ func (f *FSM) Execute(action string) (ExecutionResult, bool) {
 	f.memory = working.memory
 	f.current = working.current
 
+	// DEBUG
+	b, _ := json.MarshalIndent(f.memory, "", "  ")
+	fmt.Println(string(b))
+
 	return ExecutionResult{
-		Locals:     locals,
+		LetResults: letResults,
 		Automatics: firedAutomatics,
 	}, true
 }
@@ -198,12 +203,12 @@ func (f *FSM) resolve(event string) (Transition, bool) {
 }
 
 // runSetPrograms evaluates and applies the expressions for the given programs.
-func (f *FSM) runSetPrograms(programs map[string]*vm.Program, localEnv map[string]any) bool {
+func (f *FSM) runSetPrograms(programs map[string]*vm.Program, letResultEnv map[string]any) bool {
 	if len(programs) == 0 {
 		return true
 	}
 	env := exprEnvWithFunctions(f.memory)
-	maps.Copy(env, localEnv)
+	maps.Copy(env, letResultEnv)
 	newMemory := maps.Clone(f.memory)
 
 	for key, pgm := range programs {
@@ -250,12 +255,12 @@ func (f *FSM) runSetPrograms(programs map[string]*vm.Program, localEnv map[strin
 	return true
 }
 
-// Locals share one pre-transition environment and cannot read one another.
+// Let programs share one pre-transition environment and cannot read one another.
 func (f *FSM) runLetPrograms(programs map[string]*vm.Program) (map[string]any, bool) {
-	locals := make(map[string]any)
+	letResults := make(map[string]any)
 
 	if len(programs) == 0 {
-		return locals, true
+		return letResults, true
 	}
 	env := exprEnvWithFunctions(f.memory)
 
@@ -266,10 +271,10 @@ func (f *FSM) runLetPrograms(programs map[string]*vm.Program) (map[string]any, b
 			return nil, false
 		}
 
-		locals[key] = res
+		letResults[key] = res
 	}
 
-	return locals, true
+	return letResults, true
 }
 
 // Runtime expr environment for guard expressions

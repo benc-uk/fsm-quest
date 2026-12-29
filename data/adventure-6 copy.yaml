@@ -1,0 +1,265 @@
+# Experimental character generation. The first location is a placeholder.
+title: The Bell Below
+initial: village_wreck
+
+memory:
+  strings:
+    sword: { initial: held, values: [none, held] }
+    shield: { initial: held, values: [none, held] }
+    armour: { initial: leather, values: [none, leather] }
+    rucksack: { initial: held, values: [none, held] }
+    lantern: { initial: unlit, values: [none, unlit, lit] }
+    potion: { initial: none, values: [none, Skill, Strength, Fortune] }
+    # Extend these domains with each encounter's name and return state.
+    combat_name:
+      initial: "Drowned Guard"
+      values: ["Drowned Guard", "Fishman 1", "Fishman 2"]
+    combat_return: { initial: "", values: ["", "$states"] }
+  integers:
+    skill: { initial: 10, min: 0, max: 12 }
+    max_skill: { initial: 10, min: 0, max: 12 }
+    stamina: { initial: 20, min: 0, max: 24 }
+    max_stamina: { initial: 0, min: 0, max: 24 }
+    # Two doses of Fortune can raise a starting Luck of 12 to 14.
+    luck: { initial: 8, min: 0, max: 14 }
+    max_luck: { initial: 0, min: 0, max: 14 }
+    provisions: { initial: 10, min: 0, max: 10 }
+    potion_doses: { initial: 0, min: 0, max: 2 }
+    combat_skill: { initial: 0, min: 0, max: 100 }
+    combat_hp: { initial: 0, min: 0, max: 100 }
+    # Equal strengths mean no wound is pending, including after a draw.
+    combat_player_attack: { initial: 0, min: 0, max: 24 }
+    combat_foe_attack: { initial: 0, min: 0, max: 112 }
+    more_combat: { initial: 0, min: 0, max: 11 }
+  labels:
+    inventory:
+      sword: Sword
+      shield: Shield
+      armour: Armour
+      rucksack: Rucksack
+      lantern: Lantern
+      provisions: Provisions
+      potion: Potion
+      potion_doses: Doses
+    stats:
+      skill: Skill
+      max_skill: Max Skill
+      stamina: Stamina
+      max_stamina: Max Stamina
+      luck: Luck
+      max_luck: Max Luck
+
+shared:
+  drink_fortune:
+    text: Drink Potion of Fortune
+    guard: "potion == 'Fortune' and potion_doses > 0"
+    set:
+      max_luck: "max_luck + 1"
+      luck: "max_luck + 1"
+      potion_doses: "potion_doses - 1"
+    result: Your Luck has been restored to {luck}. You have {potion_doses} doses remaining.
+
+procs:
+  combat:
+    title: Combat - {combat_name}
+    text: |-
+      {combat_name} - Skill: {combat_skill}   Stamina: {combat_hp}
+    events:
+      attack:
+        text: "{combat_player_attack == 0 ? 'Roll both attack strengths' : 'Draw! No damage. Roll again'} (Skill + 2d6)"
+        guard: "combat_hp > 0 and stamina > 0 and combat_player_attack == combat_foe_attack"
+        set:
+          combat_player_attack: "skill + d6() + d6()"
+          combat_foe_attack: "combat_skill + d6() + d6()"
+
+      accept:
+        text: "Accept the wound ({combat_player_attack > combat_foe_attack ? 'deal' : 'take'} 2 damage)"
+        description: >-
+          {combat_player_attack > combat_foe_attack ? 'You won' : 'You lost'} the round
+          ({combat_player_attack} against {combat_foe_attack}).
+        guard: "combat_player_attack != combat_foe_attack"
+        let:
+          won: "combat_player_attack > combat_foe_attack"
+          damage: "min(2, combat_player_attack > combat_foe_attack ? combat_hp : stamina)"
+        set:
+          combat_hp: "won ? combat_hp - damage : combat_hp"
+          stamina: "won ? stamina : stamina - damage"
+          combat_player_attack: "0"
+          combat_foe_attack: "0"
+        result: "You {won ? 'deal' : 'take'} {damage} damage."
+
+      test_luck:
+        text: >-
+          Test Luck (costs 1 Luck):
+          {combat_player_attack > combat_foe_attack ? 'deal 4 damage if lucky, 1 if unlucky' : 'take 1 damage if lucky, 3 if unlucky'}
+        guard: "combat_player_attack != combat_foe_attack and luck > 0"
+        let:
+          won: "combat_player_attack > combat_foe_attack"
+          before: "combat_player_attack > combat_foe_attack ? combat_hp : stamina"
+          threshold: "luck"
+          roll: "d6() + d6()"
+        set:
+          luck: "luck - 1"
+          combat_hp: "won ? combat_hp - (roll <= threshold ? 4 : 1) : combat_hp"
+          stamina: "won ? stamina : stamina - (roll <= threshold ? 1 : 3)"
+          combat_player_attack: "0"
+          combat_foe_attack: "0"
+        result: >-
+          You rolled {roll} against Luck {threshold}. {roll <= threshold ? 'Lucky!' : 'Unlucky!'}
+          You {won ? 'deal' : 'take'} {before - (won ? combat_hp : stamina)} damage.
+
+automatics:
+  - guard: "combat_hp > 0 and stamina == 0"
+    target: combat_defeat
+
+  - guard: "combat_hp == 0 and combat_return != '' and stamina > 0"
+    target: $combat_return
+    result: You have defeated {combat_name}!
+    set:
+      combat_return: "''"
+      more_combat: "more_combat - 1"
+
+states:
+  character_creation:
+    title: Character Creation
+    text: |-
+      You are about to create your character. You will roll for your Skill, Stamina, and Luck attributes.
+      - Skill (1d6 + 6) measures your fighting ability.
+      - Stamina (2d6 + 12) determines how much damage you can take.
+      - Luck (1d6 + 6) determines your chance of passing a Luck test. Each test costs one point.
+    events:
+      roll_attributes: &roll_attributes
+        text: Roll for Skill, Stamina and Luck
+        target: choose_potion
+        let:
+          skill_die: "d6()"
+          stamina_die_1: "d6()"
+          stamina_die_2: "d6()"
+          luck_die: "d6()"
+        set:
+          skill: "skill_die + 6"
+          max_skill: "skill_die + 6"
+          stamina: "stamina_die_1 + stamina_die_2 + 12"
+          max_stamina: "stamina_die_1 + stamina_die_2 + 12"
+          luck: "luck_die + 6"
+          max_luck: "luck_die + 6"
+        result: "Dice rolls: Skill {skill_die}, Stamina {stamina_die_1} and {stamina_die_2}, Luck {luck_die}."
+
+  choose_potion:
+    title: Choose a Potion
+    text: |-
+      Skill: {skill}   Stamina: {stamina}   Luck: {luck}
+
+      You can reroll all three scores as often as you like.
+      Choose one potion to lock in your scores as your starting maximums. Each potion contains two doses.
+    events:
+      reroll_attributes:
+        <<: *roll_attributes
+        text: Reroll all three scores
+      take_fortune:
+        text: Potion of Fortune - raise maximum Luck by 1 and restore Luck to full
+        target: causeway
+        set: { potion: "'Fortune'", potion_doses: "2" }
+      take_skill:
+        text: Potion of Skill - restore Skill to full
+        target: causeway
+        set: { potion: "'Skill'", potion_doses: "2" }
+      take_strength:
+        text: Potion of Strength - restore Stamina to full
+        target: causeway
+        set: { potion: "'Strength'", potion_doses: "2" }
+
+  causeway:
+    title: The Low Tide Causeway
+    text: |-
+      Fifty years ago the sea swallowed the village of Dunlin. Last night, for the first time since the flood, its bell rang.
+
+      The tide has drawn back to reveal a cobbled road. A trail of wet footprints leads out of the sea and stops at your feet.
+    events:
+      follow_footprints:
+        text: Follow the wet footprints
+        target: seabed
+
+  seabed:
+    title: The Sunken Village
+    text: |-
+      You arrive at the seabed where the village of Dunlin once stood. You see the remnants of buildings and streets submerged under the water, eerily preserved.
+    events:
+      fight_drowned:
+        text: Fight the drowned guard
+        description: A drowned guard rises from the water, ready to attack.
+        target: tmpl_combat
+        set:
+          combat_name: "'Drowned Guard'"
+          combat_hp: 10
+          combat_skill: 2
+          combat_return: "'village_wreck'"
+
+  village_wreck:
+    title: The Wreck of the Village
+    text: |-
+      You come across the wreckage of the village, with collapsed buildings and debris scattered around.
+    events:
+      leave_wreck:
+        text: Leave the wreckage and continue exploring
+        target: ruined_church
+
+  ruined_church:
+    title: The Ruined Church
+    text: |-
+      You find yourself in the ruins of an old church, its walls crumbling and the roof long gone.
+    events:
+      fight_fishman1:
+        text: Fight the fishman
+        description: A pair of fishmen emerges from the shadows, ready to attack. You must fight them one at a time.
+        target: tmpl_combat
+        guard: "more_combat == 0"
+        once: true
+        set:
+          combat_name: "'Fishman 1'"
+          combat_hp: 8
+          combat_skill: 3
+          combat_return: "'ruined_church'"
+          more_combat: 2
+      fight_fishman2:
+        text: Fight the second fishman
+        description: A single fishman remains, ready to attack. He looks weaker than the first.
+        target: tmpl_combat
+        guard: "more_combat == 1"
+        once: true
+        set:
+          combat_name: "'Fishman 2'"
+          combat_hp: 5
+          combat_skill: 3
+          combat_return: "'ruined_church'"
+          more_combat: "more_combat - 1"
+      explore_nook:
+        text: Explore the nook
+        target: ruined_church_nook
+        guard: "more_combat == 0"
+      return_to_village:
+        text: Return to the village wreck
+        target: village_wreck
+        guard: "more_combat == 0"
+
+  ruined_church_nook:
+    title: The Nook of the Ruined Church
+    text: You find a quiet nook within the ruined church, a place that seems untouched by the chaos around it.
+    events:
+      goto_end:
+        text: Go to the end
+        target: end
+      return_to_church:
+        text: Return to the ruined church
+        target: ruined_church
+
+  end:
+    title: The End
+    text: |-
+      Your adventure concludes here.
+    events: {}
+
+  combat_defeat:
+    title: Defeat
+    text: "{combat_name} has defeated you. Your Stamina has fallen to zero."
+    events: {}

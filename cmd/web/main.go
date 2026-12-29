@@ -20,7 +20,7 @@ var page = template.Must(template.ParseFS(assets, "*.html"))
 
 type server struct {
 	*http.ServeMux
-	def               *adventure.AdventureDefinition
+	adventureFile     string
 	mu                sync.Mutex
 	sessions          map[string]*session
 	lastSessionNumber uint64
@@ -31,14 +31,7 @@ func main() {
 	if len(os.Args) < 2 {
 		log.Fatal("Usage: web <adventure-file>")
 	}
-	adventureFile := os.Args[1]
-
-	def, err := adventure.ParseYAML(adventureFile)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	handler, err := newHandler(def)
+	handler, err := newHandler(os.Args[1])
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -53,16 +46,17 @@ func main() {
 	log.Fatal(http.ListenAndServe(":8080", handler))
 }
 
-func newHandler(def *adventure.AdventureDefinition) (*server, error) {
+func newHandler(adventureFile string) (*server, error) {
 	// Reject a broken adventure at startup, before accepting any players.
-	if _, _, err := adventure.Compile(def); err != nil {
+	var check session
+	if err := check.reset(adventureFile); err != nil {
 		return nil, err
 	}
 
 	s := &server{
-		ServeMux: http.NewServeMux(),
-		def:      def,
-		sessions: make(map[string]*session),
+		ServeMux:      http.NewServeMux(),
+		adventureFile: adventureFile,
+		sessions:      make(map[string]*session),
 	}
 	s.Handle("/static/", http.FileServer(http.FS(assets)))
 	s.HandleFunc("GET /{$}", s.index)
@@ -106,7 +100,7 @@ func (s *server) showMap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.mu.Lock()
-	view := p.trail.snapshot(s.def)
+	view := p.trail.snapshot(p.def)
 	p.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
@@ -148,7 +142,7 @@ func (s *server) restart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.mu.Lock()
-	if err := p.reset(s.def); err != nil {
+	if err := p.reset(s.adventureFile); err != nil {
 		p.mu.Unlock()
 		log.Printf("restart adventure: %v", err)
 		http.Error(w, "Could not restart the adventure", http.StatusInternalServerError)

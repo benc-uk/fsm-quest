@@ -171,7 +171,7 @@ func TestFSMRollsBackFailedAutomaticAssignment(t *testing.T) {
 			"running": {Transitions: map[string]TransitionDefinition{}},
 			"done":    {Transitions: map[string]TransitionDefinition{}},
 		},
-		Automatic: []TransitionDefinition{
+		Automatics: []TransitionDefinition{
 			{Guard: "count == 1", Target: "done", Set: map[string]string{"count": "count + 2"}},
 			{Guard: "count == 3", Set: map[string]string{"count": "count % divisor"}},
 		},
@@ -189,11 +189,11 @@ func TestFSMRollsBackFailedAutomaticAssignment(t *testing.T) {
 		t.Fatal("could not set a nonzero divisor")
 	}
 	result, ok := machine.Execute("start")
-	if !ok || result.Locals["nextCount"] != 1 || !slices.Equal(result.Automatics, []int{0, 1}) {
+	if !ok || result.LetResults["nextCount"] != 1 || !slices.Equal(result.Automatics, []int{0, 1}) {
 		t.Fatalf("retry returned result = %+v, success = %t", result, ok)
 	}
 	if _, ok := machine.Get("nextCount"); ok {
-		t.Fatal("transition local persisted in memory")
+		t.Fatal("let result persisted in memory")
 	}
 	if machine.Current().Name != "done" || machine.memory["count"].Int != 1 {
 		t.Fatalf("expected both automatics in order: %s, %v", machine.Current().Name, machine.memory)
@@ -213,7 +213,7 @@ func TestAutomaticGuardErrorRollsBackTurn(t *testing.T) {
 			}},
 			"running": {Transitions: map[string]TransitionDefinition{}},
 		},
-		Automatic: []TransitionDefinition{
+		Automatics: []TransitionDefinition{
 			{Set: map[string]string{"count": "count + 1"}},
 			{Guard: "count % period == 0", Target: "idle"},
 		},
@@ -228,7 +228,7 @@ func TestAutomaticGuardErrorRollsBackTurn(t *testing.T) {
 	}
 }
 
-func TestRandomLocalAndAutomaticAssignment(t *testing.T) {
+func TestRandomLetResultAndAutomaticAssignment(t *testing.T) {
 	machine, err := NewFSM(Definition{
 		Initial: "idle",
 		Memory: map[string]Value{
@@ -241,15 +241,15 @@ func TestRandomLocalAndAutomaticAssignment(t *testing.T) {
 				"bad":    {Target: "idle", Let: map[string]string{"roll": "rand(2, 1)"}, Set: map[string]string{"count": "-1"}},
 			}},
 		},
-		Automatic: []TransitionDefinition{{Set: map[string]string{"copy": "rand(count, count)"}}},
+		Automatics: []TransitionDefinition{{Set: map[string]string{"copy": "rand(count, count)"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	result, ok := machine.Execute("sample")
-	roll, isInt := result.Locals["roll"].(int)
+	roll, isInt := result.LetResults["roll"].(int)
 	if !ok || !isInt || roll < 1 || roll > 6 || machine.memory["count"].Int != roll || machine.memory["copy"].Int != roll {
-		t.Fatalf("expected one shared die result: locals %v, memory %v", result.Locals, machine.memory)
+		t.Fatalf("expected one shared die result: let results %v, memory %v", result.LetResults, machine.memory)
 	}
 	if result, ok := machine.Execute("bad"); ok || !reflect.DeepEqual(result, ExecutionResult{}) || machine.memory["count"].Int != roll {
 		t.Fatal("an invalid random range must not commit the turn")
@@ -364,10 +364,10 @@ func TestNewFSMRejectsInvalidExpressions(t *testing.T) {
 		"random guard":             {Guard: "rand(1, 6) > 1"},
 		"dice guard":               {Guard: "d4() > 1"},
 		"time-dependent guard":     {Guard: "now() == now()"},
-		"local shadows variable":   {Let: map[string]string{"count": "1"}},
-		"local shadows function":   {Let: map[string]string{"d6": "1"}},
-		"local shadows builtin":    {Let: map[string]string{"max": "1"}},
-		"sibling local":            {Let: map[string]string{"first": "1", "other": "first + 1"}},
+		"let shadows variable":     {Let: map[string]string{"count": "1"}},
+		"let shadows function":     {Let: map[string]string{"d6": "1"}},
+		"let shadows builtin":      {Let: map[string]string{"max": "1"}},
+		"let reads sibling":        {Let: map[string]string{"first": "1", "other": "first + 1"}},
 		"environment as output":    {Let: map[string]string{"snapshot": "$env"}},
 		"undeclared destination":   {Guard: "mode == 'auto'", Set: map[string]string{"status": "'idle'"}},
 		"undeclared source":        {Set: map[string]string{"count": "count + missing"}},
@@ -393,7 +393,7 @@ func TestNewFSMRejectsInvalidExpressions(t *testing.T) {
 			}
 
 			delete(def.States["running"].Transitions, "reset")
-			def.Automatic = []TransitionDefinition{trans}
+			def.Automatics = []TransitionDefinition{trans}
 			if machine, err := NewFSM(def); err == nil || machine != nil {
 				t.Error("expected an invalid automatic expression to prevent construction")
 			}

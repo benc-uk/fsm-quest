@@ -152,6 +152,19 @@ func startStopDefinition() fsm.Definition {
 	}
 }
 
+func TestNewFSMRejectsInvalidDynamicTargetKey(t *testing.T) {
+	for _, target := range []string{"$missing", "$count"} {
+		t.Run(target, func(t *testing.T) {
+			def := startStopDefinition()
+			def.Memory = map[string]fsm.Value{"count": {Kind: fsm.IntKind}}
+			def.States["idle"].Transitions["start"] = fsm.TransitionDefinition{Target: target}
+			if machine, err := fsm.NewFSM(def); err == nil || machine != nil {
+				t.Fatalf("accepted dynamic target %q without a string memory key", target)
+			}
+		})
+	}
+}
+
 func TestFSMRejectsUnavailableEventsWithoutChangingState(t *testing.T) {
 	machine, err := fsm.NewFSM(startStopDefinition())
 	if err != nil {
